@@ -20,5 +20,12 @@
     "useDefineForClassFields": true
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "./tsconfig.config.json" }]
+  "references": [
+    {
+      "path": "./tsconfig.config.json"
+    }
+  ],
+  "antelopejs": {
+    "editorOnly": true
+  }
 }
