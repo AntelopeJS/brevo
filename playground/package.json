@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
-    "prettier": "^2.6.1",
+    "prettier": "^3.0.0",
     "typescript": "^5.8.3"
   },
   "antelopeJs": {
