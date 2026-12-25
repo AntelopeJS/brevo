@@ -255,8 +255,8 @@ describe("Email Interface", () => {
             textContent: "B",
           },
         ],
-        subject: "First",
-        textContent: "A",
+        subject: "(set per message)",
+        textContent: "(set per message)",
       });
     });
   });

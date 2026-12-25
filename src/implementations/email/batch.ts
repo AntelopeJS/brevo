@@ -52,7 +52,13 @@ export interface BatchScope {
   sender: BrevoAddress;
 }
 
-export const BATCH_CHUNK_SIZE = 1000;
+const BATCH_CHUNK_SIZE = 1000;
+
+const CONTENT_FIELDS = ["subject", "html", "text"] as const;
+
+type ContentField = (typeof CONTENT_FIELDS)[number];
+
+const OVERRIDDEN_VALUE = "(set per message)";
 
 export function buildBatchFailureResponse(
   params: BatchEmailParams,
@@ -121,7 +127,7 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
   return state;
 }
 
-export function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
+function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
   const chunks: T[][] = [];
 
   for (let index = 0; index < items.length; index += chunkSize) {
@@ -131,11 +137,44 @@ export function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
   return chunks;
 }
 
+/**
+ * Splits the messages into one chunk per Brevo request. All messages of a chunk set the same content fields
+ * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}.
+ */
+export function splitIntoRequests(
+  pending: BatchPreparedMessage[],
+  defaults: BatchScope["defaults"],
+): BatchPreparedMessage[][] {
+  const groups = new Map<string, BatchPreparedMessage[]>();
+
+  for (const entry of pending) {
+    const ownFields = CONTENT_FIELDS.filter(
+      (field) => entry.params[field] && !defaults?.[field],
+    ).join();
+    const group = groups.get(ownFields);
+    if (group) {
+      group.push(entry);
+    } else {
+      groups.set(ownFields, [entry]);
+    }
+  }
+
+  return [...groups.values()].flatMap((group) =>
+    splitIntoChunks(group, BATCH_CHUNK_SIZE),
+  );
+}
+
+/**
+ * Builds the body for one chunk of {@link splitIntoRequests}. Brevo requires a top-level subject and content
+ * before a version can set its own, so a field that `defaults` lacks holds a placeholder there.
+ */
 export function buildBatchBody(
   chunk: BatchPreparedMessage[],
   scope: BatchScope,
 ): BrevoBatchBody {
-  const firstParams = chunk[0]?.params;
+  const topLevelValue = (field: ContentField): string | undefined =>
+    scope.defaults?.[field] ||
+    (chunk[0]?.params[field] ? OVERRIDDEN_VALUE : undefined);
   const body: BrevoBatchBody = {
     sender: scope.sender,
     messageVersions: chunk.map((entry) =>
@@ -143,9 +182,9 @@ export function buildBatchBody(
     ),
   };
 
-  const subject = scope.defaults?.subject ?? firstParams?.subject;
-  const htmlContent = scope.defaults?.html ?? firstParams?.html;
-  const textContent = scope.defaults?.text ?? firstParams?.text;
+  const subject = topLevelValue("subject");
+  const htmlContent = topLevelValue("html");
+  const textContent = topLevelValue("text");
   const scheduledAt = formatScheduledAt(scope.defaults?.schedule);
 
   if (subject) body.subject = subject;
@@ -248,6 +287,8 @@ export function createBatchResponse(
     total,
     successful: progress.successful,
     failed: progress.failed,
-    responses: progress.responses,
+    responses: [...progress.responses].sort(
+      (left, right) => left.index - right.index,
+    ),
   };
 }

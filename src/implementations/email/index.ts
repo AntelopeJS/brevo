@@ -30,7 +30,6 @@ import {
   parseTemplateId,
 } from "./template";
 import {
-  BATCH_CHUNK_SIZE,
   type BatchScope,
   type BatchState,
   appendBatchProgress,
@@ -39,7 +38,7 @@ import {
   createBatchResponse,
   createInitialBatchState,
   executeBatchChunk,
-  splitIntoChunks,
+  splitIntoRequests,
 } from "./batch";
 
 const PROVIDER_CAPABILITIES: ProviderCapabilities = {
@@ -174,7 +173,7 @@ export async function SendBatch(
 
   const continueOnError = params.continueOnError ?? true;
   const scope: BatchScope = { defaults: params.defaults, sender };
-  const chunks = splitIntoChunks(state.pending, BATCH_CHUNK_SIZE);
+  const chunks = splitIntoRequests(state.pending, params.defaults);
 
   for (const chunk of chunks) {
     const chunkResult = await executeBatchChunk(
