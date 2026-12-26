@@ -3,17 +3,26 @@ import assert from "node:assert";
 import axios, { AxiosHeaders } from "axios";
 import { SendBatch } from "@antelopejs/interface-email";
 
-import { setConfig } from "../implementations/email/client";
+import {
+  type BrevoBatchResponse,
+  setConfig,
+} from "../implementations/email/client";
 
-function stubBatchRequest() {
-  setConfig({ apiKey: "key", defaultSender: { email: "sender@example.com" } });
-  return sinon.stub(axios, "request").resolves({
-    status: 201,
-    data: { messageIds: [] },
+function brevoReply(status: number, data: BrevoBatchResponse) {
+  return {
+    status,
+    data,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() },
-  });
+  };
+}
+
+function stubBatchRequest() {
+  setConfig({ apiKey: "key", defaultSender: { email: "sender@example.com" } });
+  return sinon
+    .stub(axios, "request")
+    .resolves(brevoReply(201, { messageIds: [] }));
 }
 
 describe("SendBatch body", () => {
@@ -59,8 +68,8 @@ describe("SendBatch body", () => {
 
     assert.deepStrictEqual(request.getCall(0).args[0].data, {
       sender: { email: "sender@example.com" },
-      subject: "One",
-      htmlContent: "<p>1</p>",
+      subject: "(set per message)",
+      htmlContent: "(set per message)",
       messageVersions: [
         {
           to: [{ email: "a@example.com" }],
@@ -74,5 +83,119 @@ describe("SendBatch body", () => {
         },
       ],
     });
+  });
+});
+
+describe("SendBatch requests", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when messages that set different fields share a request, and when results lose the message order", async () => {
+    const request = stubBatchRequest();
+    request.onCall(0).resolves(brevoReply(201, { messageIds: ["a", "d"] }));
+    request.onCall(1).resolves(brevoReply(201, { messageIds: ["b"] }));
+    request.onCall(2).resolves(brevoReply(400, { code: "missing_parameter" }));
+    const result = await SendBatch({
+      messages: [
+        { to: "a@example.com", subject: "A", html: "<p>A</p>", text: "A" },
+        { to: "b@example.com", subject: "B", text: "B" },
+        { to: "c@example.com", subject: "", html: "<p>C</p>" },
+        { to: "d@example.com", subject: "D", html: "<p>D</p>", text: "D" },
+      ],
+    });
+
+    const sender = { email: "sender@example.com" };
+    assert.deepStrictEqual(
+      request.getCalls().map((call) => call.args[0].data),
+      [
+        {
+          sender,
+          subject: "(set per message)",
+          htmlContent: "(set per message)",
+          textContent: "(set per message)",
+          messageVersions: [
+            {
+              to: [{ email: "a@example.com" }],
+              subject: "A",
+              htmlContent: "<p>A</p>",
+              textContent: "A",
+            },
+            {
+              to: [{ email: "d@example.com" }],
+              subject: "D",
+              htmlContent: "<p>D</p>",
+              textContent: "D",
+            },
+          ],
+        },
+        {
+          sender,
+          subject: "(set per message)",
+          textContent: "(set per message)",
+          messageVersions: [
+            {
+              to: [{ email: "b@example.com" }],
+              subject: "B",
+              textContent: "B",
+            },
+          ],
+        },
+        {
+          sender,
+          htmlContent: "(set per message)",
+          messageVersions: [
+            { to: [{ email: "c@example.com" }], htmlContent: "<p>C</p>" },
+          ],
+        },
+      ],
+    );
+    assert.deepStrictEqual(
+      result.responses.map((response) => [
+        response.recipient,
+        response.messageId ?? response.error?.code,
+      ]),
+      [
+        ["a@example.com", "a"],
+        ["b@example.com", "b"],
+        ["c@example.com", "missing_parameter"],
+        ["d@example.com", "d"],
+      ],
+    );
+  });
+
+  it("fails when a field missing from partial defaults is not a placeholder, or when defaults are dropped", async () => {
+    const request = stubBatchRequest();
+    await SendBatch({
+      defaults: { subject: "News", html: "<p>Shared</p>" },
+      messages: [
+        { to: "a@example.com", subject: "A", text: "A" },
+        { to: "b@example.com", subject: "" },
+      ],
+    });
+
+    const shared = {
+      sender: { email: "sender@example.com" },
+      subject: "News",
+      htmlContent: "<p>Shared</p>",
+    };
+    assert.deepStrictEqual(
+      request.getCalls().map((call) => call.args[0].data),
+      [
+        {
+          ...shared,
+          textContent: "(set per message)",
+          messageVersions: [
+            {
+              to: [{ email: "a@example.com" }],
+              subject: "A",
+              htmlContent: "<p>Shared</p>",
+              textContent: "A",
+            },
+          ],
+        },
+        { ...shared, messageVersions: [{ to: [{ email: "b@example.com" }] }] },
+      ],
+    );
   });
 });
