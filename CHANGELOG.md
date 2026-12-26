@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.0.13
+
+[compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.12...v0.0.13)
+
+### 🩹 Fixes
+
+- **email:** Group batch messages by the fields they set ([#113](https://github.com/AntelopeJS/brevo/pull/113))
+
+### 📦 Build
+
+- **deps:** Bump tooling-configs to 0.10.15 and sync ([#90](https://github.com/AntelopeJS/brevo/pull/90))
+- **deps:** Bump tooling-configs to 0.10.18 and core to 1.25.0 ([#94](https://github.com/AntelopeJS/brevo/pull/94))
+
+### 🏡 Chore
+
+- **deps:** Update dependency @antelopejs/core to v1.24.12 ([#91](https://github.com/AntelopeJS/brevo/pull/91))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.16 ([#88](https://github.com/AntelopeJS/brevo/pull/88))
+- **deps:** Update node.js types ([#93](https://github.com/AntelopeJS/brevo/pull/93))
+- **deps:** Update dependency prettier to v3 ([#95](https://github.com/AntelopeJS/brevo/pull/95))
+- **deps:** Update dependency release-it to v21 ([#96](https://github.com/AntelopeJS/brevo/pull/96))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.19 ([#92](https://github.com/AntelopeJS/brevo/pull/92))
+- **deps:** Update dependency @antelopejs/core to v1.25.2 ([#97](https://github.com/AntelopeJS/brevo/pull/97))
+- **deps:** Update dependency @antelopejs/core to v1.25.3 ([#98](https://github.com/AntelopeJS/brevo/pull/98))
+- **deps:** Update antelopejs tooling configs ([#99](https://github.com/AntelopeJS/brevo/pull/99))
+- **deps:** Update non-major dependencies ([#100](https://github.com/AntelopeJS/brevo/pull/100))
+- **deps:** Update dependency @antelopejs/core to v1.25.4 ([#101](https://github.com/AntelopeJS/brevo/pull/101))
+- **deps:** Update dependency @antelopejs/tooling-configs to ~0.11.0 ([#102](https://github.com/AntelopeJS/brevo/pull/102))
+- **deps:** Update dependency @antelopejs/core to v1.25.5 ([#103](https://github.com/AntelopeJS/brevo/pull/103))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.7 ([#104](https://github.com/AntelopeJS/brevo/pull/104))
+- **deps:** Update dependency @antelopejs/core to ~1.26.0 ([#105](https://github.com/AntelopeJS/brevo/pull/105))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.8 ([#106](https://github.com/AntelopeJS/brevo/pull/106))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.9 ([#108](https://github.com/AntelopeJS/brevo/pull/108))
+- **deps:** Update antelopejs packages ([#107](https://github.com/AntelopeJS/brevo/pull/107))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.10 ([#109](https://github.com/AntelopeJS/brevo/pull/109))
+- **deps:** Update antelopejs packages ([#110](https://github.com/AntelopeJS/brevo/pull/110))
+- **deps:** Update antelopejs packages ([#111](https://github.com/AntelopeJS/brevo/pull/111))
+- **deps:** Update antelopejs packages ([#112](https://github.com/AntelopeJS/brevo/pull/112))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.12
 
 [compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.11...v0.0.12)
