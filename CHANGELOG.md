@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.0.14
+
+[compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.13...v0.0.14)
+
+### 🩹 Fixes
+
+- **email:** Report missing recipients and send batches the way Brevo accepts them ([#115](https://github.com/AntelopeJS/brevo/pull/115))
+- **email:** Give each recipient its own template variables ([#117](https://github.com/AntelopeJS/brevo/pull/117))
+- **email:** Keep a default when an option is left undefined ([#118](https://github.com/AntelopeJS/brevo/pull/118))
+- **email:** Apply each batch message's own sender, tags and schedule ([#116](https://github.com/AntelopeJS/brevo/pull/116))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs packages ([#114](https://github.com/AntelopeJS/brevo/pull/114))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.13
 
 [compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.12...v0.0.13)
