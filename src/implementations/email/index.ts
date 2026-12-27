@@ -35,7 +35,6 @@ import {
   type BatchScope,
   type BatchState,
   appendBatchProgress,
-  buildBatchBody,
   buildBatchFailureResponse,
   createBatchResponse,
   createInitialBatchState,
@@ -187,11 +186,7 @@ export async function SendBatch(
   const chunks = splitIntoRequests(state.pending, params.defaults);
 
   for (const chunk of chunks) {
-    const chunkResult = await executeBatchChunk(
-      chunk,
-      buildBatchBody(chunk, scope),
-      continueOnError,
-    );
+    const chunkResult = await executeBatchChunk(chunk, scope, continueOnError);
     appendBatchProgress(state, chunkResult);
     if (chunkResult.shouldStop) {
       break;

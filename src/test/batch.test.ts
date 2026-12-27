@@ -224,4 +224,17 @@ describe("SendBatch limits and failures", () => {
     assert.equal(result.responses[1]?.error?.code, "MISSING_RECIPIENT");
     assert.equal(request.callCount, 1);
   });
+
+  it("fails when an invalid schedule date rejects the call instead of failing its messages", async () => {
+    const request = stubBatchRequest();
+    const result = await SendBatch({
+      defaults: { schedule: { sendAt: new Date("not a date") } },
+      messages: [{ to: "a@example.com", subject: "A", text: "A" }],
+    });
+
+    assert.equal(result.failed, 1);
+    assert.equal(result.responses[0]?.error?.code, "BATCH_SEND_FAILED");
+    assert.equal(result.responses[0]?.error?.message, "Invalid time value");
+    assert.equal(request.called, false);
+  });
 });

@@ -183,7 +183,7 @@ export function splitIntoRequests(
  * Builds the body for one chunk of {@link splitIntoRequests}. Brevo requires a top-level subject and content
  * before a version can set its own, so a field that `defaults` lacks holds a placeholder there.
  */
-export function buildBatchBody(
+function buildBatchBody(
   chunk: BatchPreparedMessage[],
   scope: BatchScope,
 ): BrevoBatchBody {
@@ -253,11 +253,11 @@ function buildChunkFailureProgress(
 
 export async function executeBatchChunk(
   chunk: BatchPreparedMessage[],
-  body: BrevoBatchBody,
+  scope: BatchScope,
   continueOnError: boolean,
 ): Promise<BatchChunkResult> {
   try {
-    const response = await sendBatchEmail(body);
+    const response = await sendBatchEmail(buildBatchBody(chunk, scope));
 
     if (isHttpSuccess(response.status)) {
       const messageIds = response.data?.messageIds ?? [];
