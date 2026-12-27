@@ -1,9 +1,12 @@
+import { renderInlineTemplate } from "@antelopejs/interface-email";
 import type {
   EmailParams,
   InlineTemplate,
   ProviderTemplate,
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
+
+import type { PersonalizeVersion } from "./message";
 
 export function isProviderTemplate(
   template: ProviderTemplate | InlineTemplate,
@@ -46,4 +49,27 @@ export function parseTemplateId(templateId: string): number | null {
   }
   const parsedTemplateId = Number(templateId);
   return Number.isSafeInteger(parsedTemplateId) ? parsedTemplateId : null;
+}
+
+/** Returns how to fill the template for one `to` address, or `undefined` when all of them share one email. */
+export function buildPersonalization({
+  recipientVariables = {},
+  template,
+  variables,
+}: TemplateEmailParams): PersonalizeVersion | undefined {
+  if (Object.keys(recipientVariables).length === 0) {
+    return undefined;
+  }
+
+  return (email) => {
+    const params = { ...variables, ...recipientVariables[email] };
+    if (isProviderTemplate(template)) {
+      return { params };
+    }
+
+    const content = renderInlineTemplate(template.content, params);
+    return template.type === "html"
+      ? { htmlContent: content }
+      : { textContent: content };
+  };
 }

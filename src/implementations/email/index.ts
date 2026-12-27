@@ -9,7 +9,7 @@ import type {
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
 
-import { sendEmail } from "./client";
+import { type BrevoEmailBody, sendBatchEmail, sendEmail } from "./client";
 import {
   PROVIDER_NAME,
   createBatchSendFailedResponse,
@@ -25,9 +25,15 @@ import {
   hasRecipient,
   resolveSender,
 } from "./recipients";
-import { buildEmailBody, buildTemplateBody } from "./message";
+import {
+  type PersonalizeVersion,
+  buildEmailBody,
+  buildPersonalizedBody,
+  buildTemplateBody,
+} from "./message";
 import {
   buildInlineTemplateEmailParams,
+  buildPersonalization,
   isProviderTemplate,
   parseTemplateId,
 } from "./template";
@@ -58,6 +64,17 @@ const PROVIDER_CAPABILITIES: ProviderCapabilities = {
   },
 };
 
+async function deliver(
+  body: BrevoEmailBody,
+  personalize: PersonalizeVersion | undefined,
+): Promise<EmailResponse> {
+  return mapApiResponse(
+    personalize
+      ? await sendBatchEmail(buildPersonalizedBody(body, personalize))
+      : await sendEmail(body),
+  );
+}
+
 async function sendInlineTemplate(
   params: TemplateEmailParams,
 ): Promise<EmailResponse> {
@@ -73,8 +90,9 @@ async function sendInlineTemplate(
     params.template.content,
     params.variables ?? {},
   );
-  return Send(
+  return sendMessage(
     buildInlineTemplateEmailParams(params, params.template, rendered),
+    buildPersonalization(params),
   );
 }
 
@@ -115,13 +133,16 @@ async function sendProviderTemplate(
     return createSuccessResponse();
   }
 
-  const response = await sendEmail(
+  return deliver(
     buildTemplateBody(params, sender, templateId, filtered),
+    buildPersonalization(params),
   );
-  return mapApiResponse(response);
 }
 
-export async function Send(params: EmailParams): Promise<EmailResponse> {
+async function sendMessage(
+  params: EmailParams,
+  personalize?: PersonalizeVersion,
+): Promise<EmailResponse> {
   try {
     const sender = resolveSender(params.from);
 
@@ -141,13 +162,13 @@ export async function Send(params: EmailParams): Promise<EmailResponse> {
       return createSuccessResponse();
     }
 
-    const response = await sendEmail(
+    return await deliver(
       buildEmailBody(
         applyFilteredRecipientsToEmailParams(params, filtered),
         sender,
       ),
+      personalize,
     );
-    return mapApiResponse(response);
   } catch (error) {
     return createErrorResponse(
       "SEND_FAILED",
@@ -155,6 +176,10 @@ export async function Send(params: EmailParams): Promise<EmailResponse> {
       true,
     );
   }
+}
+
+export function Send(params: EmailParams): Promise<EmailResponse> {
+  return sendMessage(params);
 }
 
 export async function SendBatch(
