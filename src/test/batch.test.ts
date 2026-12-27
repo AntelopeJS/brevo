@@ -199,3 +199,29 @@ describe("SendBatch requests", () => {
     );
   });
 });
+
+describe("SendBatch limits and failures", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when a message without recipients counts as sent, or when continueOnError false still sends the others", async () => {
+    const request = stubBatchRequest();
+    const messages = [
+      { to: "a@example.com", subject: "A", text: "A" },
+      { to: [], subject: "B", text: "B", batchId: "b" },
+    ];
+    const stopped = await SendBatch({ messages, continueOnError: false });
+
+    assert.equal(stopped.success, false);
+    assert.equal(request.called, false);
+
+    const result = await SendBatch({ messages });
+
+    assert.equal(result.successful, 1);
+    assert.equal(result.failed, 1);
+    assert.equal(result.responses[1]?.batchId, "b");
+    assert.equal(result.responses[1]?.error?.code, "MISSING_RECIPIENT");
+    assert.equal(request.callCount, 1);
+  });
+});

@@ -87,6 +87,14 @@ export function mapApiResponse(
   return createApiErrorResponse(response);
 }
 
+export function createMissingRecipientResponse(): EmailResponse {
+  return createErrorResponse(
+    "MISSING_RECIPIENT",
+    "No recipient address provided in `to`",
+    false,
+  );
+}
+
 export function createMissingSenderResponse(): EmailResponse {
   return createErrorResponse(
     MISSING_SENDER_CODE,

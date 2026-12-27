@@ -60,6 +60,10 @@ function extractEmail(address: EmailAddress): string {
   return isAddressString(address) ? address : address.email;
 }
 
+export function hasRecipient(to: EmailAddress | EmailAddress[]): boolean {
+  return normalizeAddresses(to).length > 0;
+}
+
 export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
   const recipients = normalizeAddresses(to);
   const firstRecipient = recipients[0];

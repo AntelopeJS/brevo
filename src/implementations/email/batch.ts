@@ -17,6 +17,7 @@ import {
   createApiErrorResponse,
   createBatchItemResponse,
   createBatchSendFailedResponse,
+  createMissingRecipientResponse,
   createSuccessResponse,
   isHttpSuccess,
 } from "./responses";
@@ -24,6 +25,7 @@ import {
   applyFilteredRecipientsToEmailParams,
   applyWhitelist,
   getFirstRecipient,
+  hasRecipient,
 } from "./recipients";
 import { buildMessageVersion, formatScheduledAt } from "./message";
 
@@ -99,6 +101,19 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
 
   params.messages.forEach((message, index) => {
     const merged = mergeBatchMessage(params.defaults, message);
+    if (!hasRecipient(merged.to)) {
+      state.responses.push(
+        createBatchItemResponse(
+          createMissingRecipientResponse(),
+          message.batchId,
+          index,
+          "",
+        ),
+      );
+      state.failed += 1;
+      return;
+    }
+
     const filtered = applyWhitelist(merged);
 
     if (filtered.isEmpty) {
