@@ -53,7 +53,7 @@ function mapAttachment(attachment: Attachment): BrevoAttachment | null {
   return { name: attachment.filename, content };
 }
 
-function mapAttachments(
+export function mapAttachments(
   attachments: Attachment[] | undefined,
 ): BrevoAttachment[] | undefined {
   if (!attachments || attachments.length === 0) {
@@ -122,7 +122,6 @@ export function buildMessageVersion(
   const cc = formatAddresses(params.cc);
   const bcc = formatAddresses(params.bcc);
   const replyTo = formatSingleAddress(params.replyTo);
-  const attachments = mapAttachments(params.attachments);
   const hasOwnContent =
     params.html !== defaults?.html || params.text !== defaults?.text;
 
@@ -133,7 +132,6 @@ export function buildMessageVersion(
   if (cc) version.cc = cc;
   if (bcc) version.bcc = bcc;
   if (replyTo) version.replyTo = replyTo;
-  if (attachments) version.attachment = attachments;
 
   return version;
 }
@@ -147,7 +145,6 @@ export function buildTemplateBody(
   const body: BrevoEmailBody = {
     sender,
     to: formatAddresses(filtered.to) ?? [],
-    subject: params.subject ?? "",
     templateId,
   };
 
@@ -157,6 +154,7 @@ export function buildTemplateBody(
   const attachments = mapAttachments(params.attachments);
   const scheduledAt = formatScheduledAt(params.schedule);
 
+  if (params.subject) body.subject = params.subject;
   if (params.variables) body.params = params.variables;
   if (cc) body.cc = cc;
   if (bcc) body.bcc = bcc;

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { Logging } from "@antelopejs/interface-core/logging";
 import type {
   BatchEmailMessage,
@@ -10,6 +12,7 @@ import type {
 
 import {
   type BrevoAddress,
+  type BrevoAttachment,
   type BrevoBatchBody,
   sendBatchEmail,
 } from "./client";
@@ -17,17 +20,25 @@ import {
   createApiErrorResponse,
   createBatchItemResponse,
   createBatchSendFailedResponse,
+  createMissingRecipientResponse,
   createSuccessResponse,
   isHttpSuccess,
 } from "./responses";
 import {
   applyFilteredRecipientsToEmailParams,
   applyWhitelist,
+  countRecipients,
   getFirstRecipient,
+  hasRecipient,
 } from "./recipients";
-import { buildMessageVersion, formatScheduledAt } from "./message";
+import {
+  buildMessageVersion,
+  formatScheduledAt,
+  mapAttachments,
+} from "./message";
 
 interface BatchPreparedMessage {
+  attachment: BrevoAttachment[] | undefined;
   batchId: string | undefined;
   index: number;
   params: EmailParams;
@@ -52,7 +63,9 @@ export interface BatchScope {
   sender: BrevoAddress;
 }
 
-const BATCH_CHUNK_SIZE = 1000;
+const MAX_REQUEST_MESSAGES = 1000;
+
+const MAX_REQUEST_RECIPIENTS = 2000;
 
 const CONTENT_FIELDS = ["subject", "html", "text"] as const;
 
@@ -99,6 +112,19 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
 
   params.messages.forEach((message, index) => {
     const merged = mergeBatchMessage(params.defaults, message);
+    if (!hasRecipient(merged.to)) {
+      state.responses.push(
+        createBatchItemResponse(
+          createMissingRecipientResponse(),
+          message.batchId,
+          index,
+          "",
+        ),
+      );
+      state.failed += 1;
+      return;
+    }
+
     const filtered = applyWhitelist(merged);
 
     if (filtered.isEmpty) {
@@ -118,6 +144,7 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
     }
 
     state.pending.push({
+      attachment: mapAttachments(merged.attachments),
       batchId: message.batchId,
       index,
       params: applyFilteredRecipientsToEmailParams(merged, filtered),
@@ -127,11 +154,27 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
   return state;
 }
 
-function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
-  const chunks: T[][] = [];
+function splitIntoChunks(
+  messages: BatchPreparedMessage[],
+): BatchPreparedMessage[][] {
+  const chunks: BatchPreparedMessage[][] = [];
+  let chunk: BatchPreparedMessage[] = [];
+  let recipients = 0;
 
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
+  for (const message of messages) {
+    const added = countRecipients(message.params);
+    if (
+      chunk.length === MAX_REQUEST_MESSAGES ||
+      recipients + added > MAX_REQUEST_RECIPIENTS
+    ) {
+      chunk = [];
+      recipients = 0;
+    }
+    if (chunk.length === 0) {
+      chunks.push(chunk);
+    }
+    chunk.push(message);
+    recipients += added;
   }
 
   return chunks;
@@ -139,7 +182,8 @@ function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
 
 /**
  * Splits the messages into one chunk per Brevo request. All messages of a chunk set the same content fields
- * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}.
+ * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}. They also share the same
+ * attachments, because Brevo takes attachments for the whole request and not per message version.
  */
 export function splitIntoRequests(
   pending: BatchPreparedMessage[],
@@ -150,25 +194,26 @@ export function splitIntoRequests(
   for (const entry of pending) {
     const ownFields = CONTENT_FIELDS.filter(
       (field) => entry.params[field] && !defaults?.[field],
-    ).join();
-    const group = groups.get(ownFields);
+    );
+    const key = createHash("sha256")
+      .update(JSON.stringify([ownFields, entry.attachment]))
+      .digest("hex");
+    const group = groups.get(key);
     if (group) {
       group.push(entry);
     } else {
-      groups.set(ownFields, [entry]);
+      groups.set(key, [entry]);
     }
   }
 
-  return [...groups.values()].flatMap((group) =>
-    splitIntoChunks(group, BATCH_CHUNK_SIZE),
-  );
+  return [...groups.values()].flatMap(splitIntoChunks);
 }
 
 /**
  * Builds the body for one chunk of {@link splitIntoRequests}. Brevo requires a top-level subject and content
  * before a version can set its own, so a field that `defaults` lacks holds a placeholder there.
  */
-export function buildBatchBody(
+function buildBatchBody(
   chunk: BatchPreparedMessage[],
   scope: BatchScope,
 ): BrevoBatchBody {
@@ -190,6 +235,7 @@ export function buildBatchBody(
   if (subject) body.subject = subject;
   if (htmlContent) body.htmlContent = htmlContent;
   if (textContent) body.textContent = textContent;
+  if (chunk[0]?.attachment) body.attachment = chunk[0].attachment;
   if (scope.defaults?.tags) body.tags = scope.defaults.tags;
   if (scheduledAt) body.scheduledAt = scheduledAt;
 
@@ -238,11 +284,11 @@ function buildChunkFailureProgress(
 
 export async function executeBatchChunk(
   chunk: BatchPreparedMessage[],
-  body: BrevoBatchBody,
+  scope: BatchScope,
   continueOnError: boolean,
 ): Promise<BatchChunkResult> {
   try {
-    const response = await sendBatchEmail(body);
+    const response = await sendBatchEmail(buildBatchBody(chunk, scope));
 
     if (isHttpSuccess(response.status)) {
       const messageIds = response.data?.messageIds ?? [];

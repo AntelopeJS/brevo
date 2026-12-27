@@ -199,3 +199,123 @@ describe("SendBatch requests", () => {
     );
   });
 });
+
+describe("SendBatch attachments", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an attachment is set on a message version, which Brevo has no field for, or reaches another message", async () => {
+    const request = stubBatchRequest();
+    const flyer = { filename: "flyer.pdf", content: Buffer.from("flyer") };
+    await SendBatch({
+      defaults: { subject: "News", text: "Shared", attachments: [flyer] },
+      messages: [
+        { to: "a@example.com", subject: "News" },
+        {
+          to: "b@example.com",
+          subject: "News",
+          attachments: [{ filename: "b.pdf", url: "https://example.com/b" }],
+        },
+        { to: "c@example.com", subject: "News", attachments: [] },
+        { to: "d@example.com", subject: "News", attachments: [{ ...flyer }] },
+      ],
+    });
+
+    const shared = {
+      sender: { email: "sender@example.com" },
+      subject: "News",
+      textContent: "Shared",
+    };
+    assert.deepStrictEqual(
+      request.getCalls().map((call) => call.args[0].data),
+      [
+        {
+          ...shared,
+          attachment: [{ name: "flyer.pdf", content: "Zmx5ZXI=" }],
+          messageVersions: [
+            { to: [{ email: "a@example.com" }] },
+            { to: [{ email: "d@example.com" }] },
+          ],
+        },
+        {
+          ...shared,
+          attachment: [{ name: "b.pdf", url: "https://example.com/b" }],
+          messageVersions: [{ to: [{ email: "b@example.com" }] }],
+        },
+        { ...shared, messageVersions: [{ to: [{ email: "c@example.com" }] }] },
+      ],
+    );
+  });
+});
+
+describe("SendBatch limits and failures", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when a message without recipients counts as sent, or when continueOnError false still sends the others", async () => {
+    const request = stubBatchRequest();
+    const messages = [
+      { to: "a@example.com", subject: "A", text: "A" },
+      { to: [], subject: "B", text: "B", batchId: "b" },
+    ];
+    const stopped = await SendBatch({ messages, continueOnError: false });
+
+    assert.equal(stopped.success, false);
+    assert.equal(request.called, false);
+
+    const result = await SendBatch({ messages });
+
+    assert.equal(result.successful, 1);
+    assert.equal(result.failed, 1);
+    assert.equal(result.responses[1]?.batchId, "b");
+    assert.equal(result.responses[1]?.error?.code, "MISSING_RECIPIENT");
+    assert.equal(request.callCount, 1);
+  });
+
+  it("fails when an invalid schedule date rejects the call instead of failing its messages", async () => {
+    const request = stubBatchRequest();
+    const result = await SendBatch({
+      defaults: { schedule: { sendAt: new Date("not a date") } },
+      messages: [{ to: "a@example.com", subject: "A", text: "A" }],
+    });
+
+    assert.equal(result.failed, 1);
+    assert.equal(result.responses[0]?.error?.code, "BATCH_SEND_FAILED");
+    assert.equal(result.responses[0]?.error?.message, "Invalid time value");
+    assert.equal(request.called, false);
+  });
+
+  it("fails when a request holds more than 2000 to, cc and bcc recipients or 1000 messages", async () => {
+    const request = stubBatchRequest();
+    for (const call of [0, 1, 2]) {
+      const messageIds = Array.from({ length: 1000 }, () => `request-${call}`);
+      request.onCall(call).resolves(brevoReply(201, { messageIds }));
+    }
+    const threeRecipients = {
+      to: "a@example.com",
+      cc: ["b@example.com"],
+      bcc: "c@example.com",
+      subject: "A",
+      text: "A",
+    };
+    const oneRecipient = { to: "a@example.com", subject: "A", text: "A" };
+    const result = await SendBatch({
+      messages: [
+        ...Array.from({ length: 667 }, () => threeRecipients),
+        ...Array.from({ length: 1000 }, () => oneRecipient),
+      ],
+    });
+
+    const sentPerRequest = [0, 1, 2].map(
+      (call) =>
+        result.responses.filter(
+          (response) => response.messageId === `request-${call}`,
+        ).length,
+    );
+    assert.deepStrictEqual(sentPerRequest, [666, 1000, 1]);
+    assert.equal(request.callCount, 3);
+    assert.equal(result.successful, 1667);
+  });
+});

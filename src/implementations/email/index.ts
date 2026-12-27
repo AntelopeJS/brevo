@@ -14,6 +14,7 @@ import {
   PROVIDER_NAME,
   createBatchSendFailedResponse,
   createErrorResponse,
+  createMissingRecipientResponse,
   createMissingSenderResponse,
   createSuccessResponse,
   mapApiResponse,
@@ -21,6 +22,7 @@ import {
 import {
   applyFilteredRecipientsToEmailParams,
   applyWhitelist,
+  hasRecipient,
   resolveSender,
 } from "./recipients";
 import { buildEmailBody, buildTemplateBody } from "./message";
@@ -33,7 +35,6 @@ import {
   type BatchScope,
   type BatchState,
   appendBatchProgress,
-  buildBatchBody,
   buildBatchFailureResponse,
   createBatchResponse,
   createInitialBatchState,
@@ -102,6 +103,10 @@ async function sendProviderTemplate(
     );
   }
 
+  if (!hasRecipient(params.to)) {
+    return createMissingRecipientResponse();
+  }
+
   const filtered = applyWhitelist(params);
   if (filtered.isEmpty) {
     Logging.Warn(
@@ -122,6 +127,10 @@ export async function Send(params: EmailParams): Promise<EmailResponse> {
 
     if (!sender) {
       return createMissingSenderResponse();
+    }
+
+    if (!hasRecipient(params.to)) {
+      return createMissingRecipientResponse();
     }
 
     const filtered = applyWhitelist(params);
@@ -167,20 +176,17 @@ export async function SendBatch(
       ),
     );
   }
-  if (state.pending.length === 0) {
+
+  const continueOnError = params.continueOnError ?? true;
+  if (!continueOnError && state.failed > 0) {
     return createBatchResponse(params.messages.length, state);
   }
 
-  const continueOnError = params.continueOnError ?? true;
   const scope: BatchScope = { defaults: params.defaults, sender };
   const chunks = splitIntoRequests(state.pending, params.defaults);
 
   for (const chunk of chunks) {
-    const chunkResult = await executeBatchChunk(
-      chunk,
-      buildBatchBody(chunk, scope),
-      continueOnError,
-    );
+    const chunkResult = await executeBatchChunk(chunk, scope, continueOnError);
     appendBatchProgress(state, chunkResult);
     if (chunkResult.shouldStop) {
       break;
