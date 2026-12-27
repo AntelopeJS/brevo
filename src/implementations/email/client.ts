@@ -47,7 +47,6 @@ export interface BrevoMessageVersion {
   subject?: string;
   htmlContent?: string;
   textContent?: string;
-  attachment?: BrevoAttachment[];
 }
 
 export interface BrevoBatchBody {
@@ -55,6 +54,7 @@ export interface BrevoBatchBody {
   subject?: string;
   htmlContent?: string;
   textContent?: string;
+  attachment?: BrevoAttachment[];
   templateId?: number;
   tags?: string[];
   scheduledAt?: string;

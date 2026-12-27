@@ -53,7 +53,7 @@ function mapAttachment(attachment: Attachment): BrevoAttachment | null {
   return { name: attachment.filename, content };
 }
 
-function mapAttachments(
+export function mapAttachments(
   attachments: Attachment[] | undefined,
 ): BrevoAttachment[] | undefined {
   if (!attachments || attachments.length === 0) {
@@ -122,7 +122,6 @@ export function buildMessageVersion(
   const cc = formatAddresses(params.cc);
   const bcc = formatAddresses(params.bcc);
   const replyTo = formatSingleAddress(params.replyTo);
-  const attachments = mapAttachments(params.attachments);
   const hasOwnContent =
     params.html !== defaults?.html || params.text !== defaults?.text;
 
@@ -133,7 +132,6 @@ export function buildMessageVersion(
   if (cc) version.cc = cc;
   if (bcc) version.bcc = bcc;
   if (replyTo) version.replyTo = replyTo;
-  if (attachments) version.attachment = attachments;
 
   return version;
 }

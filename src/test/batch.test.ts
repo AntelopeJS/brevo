@@ -200,6 +200,55 @@ describe("SendBatch requests", () => {
   });
 });
 
+describe("SendBatch attachments", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an attachment is set on a message version, which Brevo has no field for, or reaches another message", async () => {
+    const request = stubBatchRequest();
+    const flyer = { filename: "flyer.pdf", content: Buffer.from("flyer") };
+    await SendBatch({
+      defaults: { subject: "News", text: "Shared", attachments: [flyer] },
+      messages: [
+        { to: "a@example.com", subject: "News" },
+        {
+          to: "b@example.com",
+          subject: "News",
+          attachments: [{ filename: "b.pdf", url: "https://example.com/b" }],
+        },
+        { to: "c@example.com", subject: "News", attachments: [] },
+        { to: "d@example.com", subject: "News", attachments: [{ ...flyer }] },
+      ],
+    });
+
+    const shared = {
+      sender: { email: "sender@example.com" },
+      subject: "News",
+      textContent: "Shared",
+    };
+    assert.deepStrictEqual(
+      request.getCalls().map((call) => call.args[0].data),
+      [
+        {
+          ...shared,
+          attachment: [{ name: "flyer.pdf", content: "Zmx5ZXI=" }],
+          messageVersions: [
+            { to: [{ email: "a@example.com" }] },
+            { to: [{ email: "d@example.com" }] },
+          ],
+        },
+        {
+          ...shared,
+          attachment: [{ name: "b.pdf", url: "https://example.com/b" }],
+          messageVersions: [{ to: [{ email: "b@example.com" }] }],
+        },
+        { ...shared, messageVersions: [{ to: [{ email: "c@example.com" }] }] },
+      ],
+    );
+  });
+});
+
 describe("SendBatch limits and failures", () => {
   afterEach(() => {
     sinon.restore();

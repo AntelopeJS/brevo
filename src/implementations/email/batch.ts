@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { Logging } from "@antelopejs/interface-core/logging";
 import type {
   BatchEmailMessage,
@@ -10,6 +12,7 @@ import type {
 
 import {
   type BrevoAddress,
+  type BrevoAttachment,
   type BrevoBatchBody,
   sendBatchEmail,
 } from "./client";
@@ -28,9 +31,14 @@ import {
   getFirstRecipient,
   hasRecipient,
 } from "./recipients";
-import { buildMessageVersion, formatScheduledAt } from "./message";
+import {
+  buildMessageVersion,
+  formatScheduledAt,
+  mapAttachments,
+} from "./message";
 
 interface BatchPreparedMessage {
+  attachment: BrevoAttachment[] | undefined;
   batchId: string | undefined;
   index: number;
   params: EmailParams;
@@ -136,6 +144,7 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
     }
 
     state.pending.push({
+      attachment: mapAttachments(merged.attachments),
       batchId: message.batchId,
       index,
       params: applyFilteredRecipientsToEmailParams(merged, filtered),
@@ -173,7 +182,8 @@ function splitIntoChunks(
 
 /**
  * Splits the messages into one chunk per Brevo request. All messages of a chunk set the same content fields
- * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}.
+ * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}. They also share the same
+ * attachments, because Brevo takes attachments for the whole request and not per message version.
  */
 export function splitIntoRequests(
   pending: BatchPreparedMessage[],
@@ -184,12 +194,15 @@ export function splitIntoRequests(
   for (const entry of pending) {
     const ownFields = CONTENT_FIELDS.filter(
       (field) => entry.params[field] && !defaults?.[field],
-    ).join();
-    const group = groups.get(ownFields);
+    );
+    const key = createHash("sha256")
+      .update(JSON.stringify([ownFields, entry.attachment]))
+      .digest("hex");
+    const group = groups.get(key);
     if (group) {
       group.push(entry);
     } else {
-      groups.set(ownFields, [entry]);
+      groups.set(key, [entry]);
     }
   }
 
@@ -222,6 +235,7 @@ function buildBatchBody(
   if (subject) body.subject = subject;
   if (htmlContent) body.htmlContent = htmlContent;
   if (textContent) body.textContent = textContent;
+  if (chunk[0]?.attachment) body.attachment = chunk[0].attachment;
   if (scope.defaults?.tags) body.tags = scope.defaults.tags;
   if (scheduledAt) body.scheduledAt = scheduledAt;
 
