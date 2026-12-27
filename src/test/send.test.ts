@@ -54,7 +54,7 @@ describe("SendTemplate recipientVariables", () => {
     sinon.restore();
   });
 
-  it("fails when an inline template reaches recipients unfilled or with another recipient's values", async () => {
+  it("fails when recipients share one email and see each other's address, or get unfilled values", async () => {
     const request = stubRequest({
       messageIds: ["email-a", "email-b", "email-c"],
     });
@@ -96,21 +96,22 @@ describe("SendTemplate recipientVariables", () => {
     assert.equal(result.messageId, "email-a");
   });
 
-  it("fails when a Brevo template loses the recipient's params, or when the whitelist is skipped", async () => {
+  it("fails when recipients of a Brevo template share one email or its params, or when the whitelist is skipped", async () => {
     const request = stubRequest({ messageIds: ["email-a"] });
     setConfig({
       apiKey: "key",
       defaultSender: { email: "sender@example.com" },
-      emailWhitelist: ["^a@example\\.com$"],
+      emailWhitelist: ["^[ac]@example\\.com$"],
     });
     await SendTemplate({
-      to: ["a@example.com", "b@example.com"],
+      to: ["a@example.com", "b@example.com", "c@example.com"],
       bcc: "b@example.com",
       template: { id: "42" },
       variables: { name: "you", week: "12" },
       recipientVariables: {
         "a@example.com": { name: "Alice" },
         "b@example.com": { name: "Bob" },
+        "c@example.com": { name: "Carol" },
       },
     });
 
@@ -122,6 +123,10 @@ describe("SendTemplate recipientVariables", () => {
         {
           to: [{ email: "a@example.com" }],
           params: { name: "Alice", week: "12" },
+        },
+        {
+          to: [{ email: "c@example.com" }],
+          params: { name: "Carol", week: "12" },
         },
       ],
     });
