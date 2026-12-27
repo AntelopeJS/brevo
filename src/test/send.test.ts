@@ -72,6 +72,7 @@ describe("SendTemplate recipientVariables", () => {
       recipientVariables: {
         "a@example.com": { name: "Alice" },
         "b@example.com": { name: "Bob", week: "13" },
+        "c@example.com": { name: undefined },
       },
     });
 

@@ -35,6 +35,7 @@ import {
   buildMessageVersion,
   formatScheduledAt,
   mapAttachments,
+  overrideDefaults,
 } from "./message";
 
 interface BatchPreparedMessage {
@@ -99,7 +100,7 @@ function mergeBatchMessage(
   defaults: Partial<EmailParams> | undefined,
   message: BatchEmailMessage,
 ): EmailParams {
-  return { ...defaults, ...message };
+  return overrideDefaults(defaults, message);
 }
 
 export function createInitialBatchState(params: BatchEmailParams): BatchState {

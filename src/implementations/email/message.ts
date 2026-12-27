@@ -72,6 +72,15 @@ export function mapAttachments(
   return mapped.length > 0 ? mapped : undefined;
 }
 
+/** Spreads `own` over `defaults`. An option that `own` leaves `undefined` keeps its default. */
+export function overrideDefaults<T extends object>(
+  defaults: Partial<T> | undefined,
+  own: T,
+): T {
+  const given = Object.entries(own).filter(([, value]) => value !== undefined);
+  return { ...own, ...defaults, ...Object.fromEntries(given) };
+}
+
 export function formatScheduledAt(
   schedule: EmailParams["schedule"],
 ): string | undefined {

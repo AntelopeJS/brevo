@@ -6,7 +6,7 @@ import type {
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
 
-import type { PersonalizeVersion } from "./message";
+import { type PersonalizeVersion, overrideDefaults } from "./message";
 
 export function isProviderTemplate(
   template: ProviderTemplate | InlineTemplate,
@@ -62,7 +62,7 @@ export function buildPersonalization({
   }
 
   return (email) => {
-    const params = { ...variables, ...recipientVariables[email] };
+    const params = overrideDefaults(variables, recipientVariables[email] ?? {});
     if (isProviderTemplate(template)) {
       return { params };
     }

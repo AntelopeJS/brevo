@@ -57,6 +57,48 @@ describe("SendBatch body", () => {
     });
   });
 
+  it("fails when an option left undefined on a message erases its default", async () => {
+    const request = stubBatchRequest();
+    await SendBatch({
+      defaults: {
+        from: "news@example.com",
+        text: "Shared",
+        replyTo: "reply@example.com",
+        cc: "cc@example.com",
+        tags: ["news"],
+        attachments: [{ filename: "a.pdf", url: "https://example.com/a" }],
+      },
+      messages: [
+        {
+          to: "a@example.com",
+          subject: "A",
+          from: undefined,
+          text: undefined,
+          replyTo: undefined,
+          cc: undefined,
+          tags: undefined,
+          attachments: undefined,
+        },
+      ],
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "news@example.com" },
+      subject: "(set per message)",
+      textContent: "Shared",
+      attachment: [{ name: "a.pdf", url: "https://example.com/a" }],
+      tags: ["news"],
+      messageVersions: [
+        {
+          to: [{ email: "a@example.com" }],
+          subject: "A",
+          cc: [{ email: "cc@example.com" }],
+          replyTo: { email: "reply@example.com" },
+        },
+      ],
+    });
+  });
+
   it("fails when versions without defaults lose their own content to the first message's", async () => {
     const request = stubBatchRequest();
     await SendBatch({
