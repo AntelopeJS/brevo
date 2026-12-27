@@ -20,7 +20,7 @@ The AntelopeJS Brevo module sends transactional email through the [Brevo](https:
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | [`@antelopejs/interface-email`](https://github.com/AntelopeJS/interface-email) | [Email](https://github.com/AntelopeJS/interface-email/tree/main/docs) |
 
-The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports plain text and HTML messages, batches, inline templates, Brevo template IDs, tags, and scheduled sends. An attachment can be a URL, a `Buffer`, or a string with `encoding: "base64"`. The module drops any other attachment and logs an error for a file path attachment. Brevo takes attachments per request, so `SendBatch` sends one request for each distinct set of attachments. Message metadata, priority, the `tracking` options, and inline `cid` attachments are not supported: the module does not send them to Brevo, and `GetCapabilities` reports them as `false`. It also ignores `messageId`, `inReplyTo`, `references`, `providerOptions`, `recipientVariables`, and every `replyTo` address after the first.
+The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports plain text and HTML messages, batches, inline templates, Brevo template IDs, tags, and scheduled sends. An attachment can be a URL, a `Buffer`, or a string with `encoding: "base64"`. The module drops any other attachment and logs an error for a file path attachment. Brevo takes attachments per request, so `SendBatch` sends one request for each distinct set of attachments. Message metadata, priority, the `tracking` options, and inline `cid` attachments are not supported: the module does not send them to Brevo, and `GetCapabilities` reports them as `false`. It also ignores `messageId`, `inReplyTo`, `references`, `providerOptions`, and every `replyTo` address after the first.
 
 ## Install
 
@@ -95,6 +95,8 @@ const result = await Send({
 `result.success` tells you whether the Brevo API accepted the request, apart from the whitelist case above. A successful send has the status `queued`, which does not confirm delivery. On a failure, `result.error` holds the error code and message.
 
 `SendTemplate` accepts inline templates with `{{variable}}` substitution or a Brevo template ID as a numeric string. Inline substitution does not escape HTML, so escape untrusted values before inserting them into HTML templates.
+
+With `recipientVariables`, `SendTemplate` sends each `to` address its own email, in one Brevo request. A recipient's own values win over `variables`, and an address without an entry gets `variables` only. Keys must match the `to` address exactly. The `cc` and `bcc` recipients get a copy of every one of these emails, and `messageId` is the ID of the first. Brevo refuses a request over 1,000 `to` addresses, or over 2,000 recipients with the copies counted.
 
 ## Documentation
 

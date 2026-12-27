@@ -8,6 +8,7 @@ import type {
 import {
   type BrevoAddress,
   type BrevoAttachment,
+  type BrevoBatchBody,
   type BrevoEmailBody,
   type BrevoMessageVersion,
 } from "./client";
@@ -16,6 +17,10 @@ import {
   formatAddresses,
   formatSingleAddress,
 } from "./recipients";
+
+export type PersonalizeVersion = (
+  email: string,
+) => Pick<BrevoMessageVersion, "htmlContent" | "params" | "textContent">;
 
 function mapAttachmentContent(attachment: Attachment): string | undefined {
   if (!("content" in attachment)) {
@@ -164,4 +169,20 @@ export function buildTemplateBody(
   if (scheduledAt) body.scheduledAt = scheduledAt;
 
   return body;
+}
+
+/** Turns one email into one message version per `to` address. Each version keeps the `cc` and `bcc` of the email. */
+export function buildPersonalizedBody(
+  { to, cc, bcc, ...shared }: BrevoEmailBody,
+  personalize: PersonalizeVersion,
+): BrevoBatchBody {
+  return {
+    ...shared,
+    messageVersions: to.map((address) => ({
+      to: [address],
+      ...(cc && { cc }),
+      ...(bcc && { bcc }),
+      ...personalize(address.email),
+    })),
+  };
 }

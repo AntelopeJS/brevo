@@ -3,13 +3,16 @@ import assert from "node:assert";
 import axios, { AxiosHeaders } from "axios";
 import { Send, SendTemplate } from "@antelopejs/interface-email";
 
-import { setConfig } from "../implementations/email/client";
+import {
+  type BrevoBatchResponse,
+  setConfig,
+} from "../implementations/email/client";
 
-function stubRequest() {
+function stubRequest(data: BrevoBatchResponse = { messageId: "email-1" }) {
   setConfig({ apiKey: "key", defaultSender: { email: "sender@example.com" } });
   return sinon.stub(axios, "request").resolves({
     status: 201,
-    data: { messageId: "email-1" },
+    data,
     statusText: "",
     headers: {},
     config: { headers: new AxiosHeaders() },
@@ -42,6 +45,85 @@ describe("Send and SendTemplate inputs", () => {
       sender: { email: "sender@example.com" },
       to: [{ email: "a@example.com" }],
       templateId: 42,
+    });
+  });
+});
+
+describe("SendTemplate recipientVariables", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an inline template reaches recipients unfilled or with another recipient's values", async () => {
+    const request = stubRequest({
+      messageIds: ["email-a", "email-b", "email-c"],
+    });
+    const result = await SendTemplate({
+      to: [
+        "a@example.com",
+        { email: "b@example.com", name: "Bob" },
+        "c@example.com",
+      ],
+      cc: "cc@example.com",
+      replyTo: "reply@example.com",
+      subject: "Digest",
+      template: { content: "{{name}} {{week}}", type: "text" },
+      variables: { name: "you", week: "12" },
+      recipientVariables: {
+        "a@example.com": { name: "Alice" },
+        "b@example.com": { name: "Bob", week: "13" },
+      },
+    });
+
+    const cc = [{ email: "cc@example.com" }];
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      subject: "Digest",
+      textContent: "you 12",
+      replyTo: { email: "reply@example.com" },
+      messageVersions: [
+        { to: [{ email: "a@example.com" }], cc, textContent: "Alice 12" },
+        {
+          to: [{ email: "b@example.com", name: "Bob" }],
+          cc,
+          textContent: "Bob 13",
+        },
+        { to: [{ email: "c@example.com" }], cc, textContent: "you 12" },
+      ],
+    });
+    assert.equal(request.callCount, 1);
+    assert.equal(result.success, true);
+    assert.equal(result.messageId, "email-a");
+  });
+
+  it("fails when a Brevo template loses the recipient's params, or when the whitelist is skipped", async () => {
+    const request = stubRequest({ messageIds: ["email-a"] });
+    setConfig({
+      apiKey: "key",
+      defaultSender: { email: "sender@example.com" },
+      emailWhitelist: ["^a@example\\.com$"],
+    });
+    await SendTemplate({
+      to: ["a@example.com", "b@example.com"],
+      bcc: "b@example.com",
+      template: { id: "42" },
+      variables: { name: "you", week: "12" },
+      recipientVariables: {
+        "a@example.com": { name: "Alice" },
+        "b@example.com": { name: "Bob" },
+      },
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      templateId: 42,
+      params: { name: "you", week: "12" },
+      messageVersions: [
+        {
+          to: [{ email: "a@example.com" }],
+          params: { name: "Alice", week: "12" },
+        },
+      ],
     });
   });
 });

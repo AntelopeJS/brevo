@@ -47,6 +47,7 @@ export interface BrevoMessageVersion {
   subject?: string;
   htmlContent?: string;
   textContent?: string;
+  params?: TemplateEmailParams["variables"];
 }
 
 export interface BrevoBatchBody {
@@ -58,6 +59,7 @@ export interface BrevoBatchBody {
   templateId?: number;
   tags?: string[];
   scheduledAt?: string;
+  params?: TemplateEmailParams["variables"];
   messageVersions: BrevoMessageVersion[];
 }
 

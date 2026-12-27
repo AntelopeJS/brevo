@@ -3,7 +3,11 @@ import type {
   EmailResponse,
 } from "@antelopejs/interface-email";
 
-import { type ApiResponse, type BrevoEmailResponse } from "./client";
+import type {
+  ApiResponse,
+  BrevoBatchResponse,
+  BrevoEmailResponse,
+} from "./client";
 
 export const PROVIDER_NAME = "brevo";
 
@@ -77,11 +81,14 @@ export function createBatchSendFailedResponse(message: string): EmailResponse {
   return createErrorResponse("BATCH_SEND_FAILED", message, true);
 }
 
+/** Maps one Brevo reply. A request that sends several emails reports the ID of the first one. */
 export function mapApiResponse(
-  response: ApiResponse<BrevoEmailResponse>,
+  response: ApiResponse<BrevoBatchResponse>,
 ): EmailResponse {
   if (isHttpSuccess(response.status)) {
-    return createSuccessResponse(response.data?.messageId);
+    return createSuccessResponse(
+      response.data?.messageId ?? response.data?.messageIds?.[0],
+    );
   }
 
   return createApiErrorResponse(response);
