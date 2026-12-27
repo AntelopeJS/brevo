@@ -147,7 +147,6 @@ export function buildTemplateBody(
   const body: BrevoEmailBody = {
     sender,
     to: formatAddresses(filtered.to) ?? [],
-    subject: params.subject ?? "",
     templateId,
   };
 
@@ -157,6 +156,7 @@ export function buildTemplateBody(
   const attachments = mapAttachments(params.attachments);
   const scheduledAt = formatScheduledAt(params.schedule);
 
+  if (params.subject) body.subject = params.subject;
   if (params.variables) body.params = params.variables;
   if (cc) body.cc = cc;
   if (bcc) body.bcc = bcc;

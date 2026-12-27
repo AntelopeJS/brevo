@@ -33,4 +33,15 @@ describe("Send and SendTemplate inputs", () => {
     }
     assert.equal(request.called, false);
   });
+
+  it("fails when a missing subject blanks the subject of the provider template", async () => {
+    const request = stubRequest();
+    await SendTemplate({ to: "a@example.com", template: { id: "42" } });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [{ email: "a@example.com" }],
+      templateId: 42,
+    });
+  });
 });

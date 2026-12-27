@@ -29,7 +29,7 @@ export interface BrevoEmailBody {
   cc?: BrevoAddress[];
   bcc?: BrevoAddress[];
   replyTo?: BrevoAddress;
-  subject: string;
+  subject?: string;
   htmlContent?: string;
   textContent?: string;
   attachment?: BrevoAttachment[];
