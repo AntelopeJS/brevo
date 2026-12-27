@@ -24,6 +24,7 @@ import {
 import {
   applyFilteredRecipientsToEmailParams,
   applyWhitelist,
+  countRecipients,
   getFirstRecipient,
   hasRecipient,
 } from "./recipients";
@@ -54,7 +55,9 @@ export interface BatchScope {
   sender: BrevoAddress;
 }
 
-const BATCH_CHUNK_SIZE = 1000;
+const MAX_REQUEST_MESSAGES = 1000;
+
+const MAX_REQUEST_RECIPIENTS = 2000;
 
 const CONTENT_FIELDS = ["subject", "html", "text"] as const;
 
@@ -142,11 +145,27 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
   return state;
 }
 
-function splitIntoChunks<T>(items: T[], chunkSize: number): T[][] {
-  const chunks: T[][] = [];
+function splitIntoChunks(
+  messages: BatchPreparedMessage[],
+): BatchPreparedMessage[][] {
+  const chunks: BatchPreparedMessage[][] = [];
+  let chunk: BatchPreparedMessage[] = [];
+  let recipients = 0;
 
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
+  for (const message of messages) {
+    const added = countRecipients(message.params);
+    if (
+      chunk.length === MAX_REQUEST_MESSAGES ||
+      recipients + added > MAX_REQUEST_RECIPIENTS
+    ) {
+      chunk = [];
+      recipients = 0;
+    }
+    if (chunk.length === 0) {
+      chunks.push(chunk);
+    }
+    chunk.push(message);
+    recipients += added;
   }
 
   return chunks;
@@ -174,9 +193,7 @@ export function splitIntoRequests(
     }
   }
 
-  return [...groups.values()].flatMap((group) =>
-    splitIntoChunks(group, BATCH_CHUNK_SIZE),
-  );
+  return [...groups.values()].flatMap(splitIntoChunks);
 }
 
 /**

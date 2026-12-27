@@ -64,6 +64,12 @@ export function hasRecipient(to: EmailAddress | EmailAddress[]): boolean {
   return normalizeAddresses(to).length > 0;
 }
 
+export function countRecipients(
+  params: Pick<EmailParams, "to" | "cc" | "bcc">,
+): number {
+  return [params.to, params.cc, params.bcc].flatMap(normalizeAddresses).length;
+}
+
 export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
   const recipients = normalizeAddresses(to);
   const firstRecipient = recipients[0];

@@ -237,4 +237,36 @@ describe("SendBatch limits and failures", () => {
     assert.equal(result.responses[0]?.error?.message, "Invalid time value");
     assert.equal(request.called, false);
   });
+
+  it("fails when a request holds more than 2000 to, cc and bcc recipients or 1000 messages", async () => {
+    const request = stubBatchRequest();
+    for (const call of [0, 1, 2]) {
+      const messageIds = Array.from({ length: 1000 }, () => `request-${call}`);
+      request.onCall(call).resolves(brevoReply(201, { messageIds }));
+    }
+    const threeRecipients = {
+      to: "a@example.com",
+      cc: ["b@example.com"],
+      bcc: "c@example.com",
+      subject: "A",
+      text: "A",
+    };
+    const oneRecipient = { to: "a@example.com", subject: "A", text: "A" };
+    const result = await SendBatch({
+      messages: [
+        ...Array.from({ length: 667 }, () => threeRecipients),
+        ...Array.from({ length: 1000 }, () => oneRecipient),
+      ],
+    });
+
+    const sentPerRequest = [0, 1, 2].map(
+      (call) =>
+        result.responses.filter(
+          (response) => response.messageId === `request-${call}`,
+        ).length,
+    );
+    assert.deepStrictEqual(sentPerRequest, [666, 1000, 1]);
+    assert.equal(request.callCount, 3);
+    assert.equal(result.successful, 1667);
+  });
 });
