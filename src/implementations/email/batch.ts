@@ -10,17 +10,13 @@ import type {
   EmailResponse,
 } from "@antelopejs/interface-email";
 
-import {
-  type BrevoAddress,
-  type BrevoAttachment,
-  type BrevoBatchBody,
-  sendBatchEmail,
-} from "./client";
+import { type BrevoBatchBody, sendBatchEmail } from "./client";
 import {
   createApiErrorResponse,
   createBatchItemResponse,
   createBatchSendFailedResponse,
   createMissingRecipientResponse,
+  createMissingSenderResponse,
   createSuccessResponse,
   isHttpSuccess,
 } from "./responses";
@@ -30,6 +26,7 @@ import {
   countRecipients,
   getFirstRecipient,
   hasRecipient,
+  resolveSender,
 } from "./recipients";
 import {
   buildMessageVersion,
@@ -38,11 +35,17 @@ import {
   overrideDefaults,
 } from "./message";
 
+/** The fields Brevo takes once per request, so messages that differ on one cannot share a request. */
+type BatchRequestFields = Pick<
+  BrevoBatchBody,
+  "attachment" | "scheduledAt" | "sender" | "tags"
+>;
+
 interface BatchPreparedMessage {
-  attachment: BrevoAttachment[] | undefined;
   batchId: string | undefined;
   index: number;
   params: EmailParams;
+  requestFields: BatchRequestFields;
 }
 
 interface BatchProgress {
@@ -55,13 +58,8 @@ interface BatchChunkResult extends BatchProgress {
   shouldStop: boolean;
 }
 
-export interface BatchState extends BatchProgress {
+interface BatchState extends BatchProgress {
   pending: BatchPreparedMessage[];
-}
-
-export interface BatchScope {
-  defaults: Partial<EmailParams> | undefined;
-  sender: BrevoAddress;
 }
 
 const MAX_REQUEST_MESSAGES = 1000;
@@ -74,26 +72,19 @@ type ContentField = (typeof CONTENT_FIELDS)[number];
 
 const OVERRIDDEN_VALUE = "(set per message)";
 
-export function buildBatchFailureResponse(
-  params: BatchEmailParams,
-  error: EmailResponse,
-): BatchEmailResponse {
-  const responses = params.messages.map((message, index) =>
-    createBatchItemResponse(
-      error,
-      message.batchId,
-      index,
-      getFirstRecipient(message.to),
-    ),
-  );
+function buildRequestFields(
+  params: EmailParams,
+  sender: BatchRequestFields["sender"],
+): BatchRequestFields {
+  const fields: BatchRequestFields = { sender };
+  const attachment = mapAttachments(params.attachments);
+  const scheduledAt = formatScheduledAt(params.schedule);
 
-  return {
-    success: false,
-    total: params.messages.length,
-    successful: 0,
-    failed: responses.length,
-    responses,
-  };
+  if (attachment) fields.attachment = attachment;
+  if (params.tags) fields.tags = params.tags;
+  if (scheduledAt) fields.scheduledAt = scheduledAt;
+
+  return fields;
 }
 
 function mergeBatchMessage(
@@ -113,43 +104,52 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
 
   params.messages.forEach((message, index) => {
     const merged = mergeBatchMessage(params.defaults, message);
-    if (!hasRecipient(merged.to)) {
+    const settle = (response: EmailResponse): void => {
       state.responses.push(
         createBatchItemResponse(
-          createMissingRecipientResponse(),
-          message.batchId,
-          index,
-          "",
-        ),
-      );
-      state.failed += 1;
-      return;
-    }
-
-    const filtered = applyWhitelist(merged);
-
-    if (filtered.isEmpty) {
-      Logging.Warn(
-        "[brevo/email] All recipients filtered by whitelist, skipping batch message",
-      );
-      state.responses.push(
-        createBatchItemResponse(
-          createSuccessResponse(),
+          response,
           message.batchId,
           index,
           getFirstRecipient(merged.to),
         ),
       );
-      state.successful += 1;
-      return;
-    }
+      state[response.success ? "successful" : "failed"] += 1;
+    };
 
-    state.pending.push({
-      attachment: mapAttachments(merged.attachments),
-      batchId: message.batchId,
-      index,
-      params: applyFilteredRecipientsToEmailParams(merged, filtered),
-    });
+    try {
+      const sender = resolveSender(merged.from);
+      if (!sender) {
+        settle(createMissingSenderResponse());
+        return;
+      }
+
+      if (!hasRecipient(merged.to)) {
+        settle(createMissingRecipientResponse());
+        return;
+      }
+
+      const filtered = applyWhitelist(merged);
+      if (filtered.isEmpty) {
+        Logging.Warn(
+          "[brevo/email] All recipients filtered by whitelist, skipping batch message",
+        );
+        settle(createSuccessResponse());
+        return;
+      }
+
+      state.pending.push({
+        batchId: message.batchId,
+        index,
+        params: applyFilteredRecipientsToEmailParams(merged, filtered),
+        requestFields: buildRequestFields(merged, sender),
+      });
+    } catch (error) {
+      settle(
+        createBatchSendFailedResponse(
+          error instanceof Error ? error.message : String(error),
+        ),
+      );
+    }
   });
 
   return state;
@@ -184,11 +184,11 @@ function splitIntoChunks(
 /**
  * Splits the messages into one chunk per Brevo request. All messages of a chunk set the same content fields
  * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}. They also share the same
- * attachments, because Brevo takes attachments for the whole request and not per message version.
+ * {@link BatchRequestFields}.
  */
 export function splitIntoRequests(
   pending: BatchPreparedMessage[],
-  defaults: BatchScope["defaults"],
+  defaults: BatchEmailParams["defaults"],
 ): BatchPreparedMessage[][] {
   const groups = new Map<string, BatchPreparedMessage[]>();
 
@@ -197,7 +197,7 @@ export function splitIntoRequests(
       (field) => entry.params[field] && !defaults?.[field],
     );
     const key = createHash("sha256")
-      .update(JSON.stringify([ownFields, entry.attachment]))
+      .update(JSON.stringify([ownFields, entry.requestFields]))
       .digest("hex");
     const group = groups.get(key);
     if (group) {
@@ -216,29 +216,25 @@ export function splitIntoRequests(
  */
 function buildBatchBody(
   chunk: BatchPreparedMessage[],
-  scope: BatchScope,
+  defaults: BatchEmailParams["defaults"],
 ): BrevoBatchBody {
   const topLevelValue = (field: ContentField): string | undefined =>
-    scope.defaults?.[field] ||
+    defaults?.[field] ||
     (chunk[0]?.params[field] ? OVERRIDDEN_VALUE : undefined);
   const body: BrevoBatchBody = {
-    sender: scope.sender,
+    ...chunk[0]?.requestFields,
     messageVersions: chunk.map((entry) =>
-      buildMessageVersion(entry.params, scope.defaults),
+      buildMessageVersion(entry.params, defaults),
     ),
   };
 
   const subject = topLevelValue("subject");
   const htmlContent = topLevelValue("html");
   const textContent = topLevelValue("text");
-  const scheduledAt = formatScheduledAt(scope.defaults?.schedule);
 
   if (subject) body.subject = subject;
   if (htmlContent) body.htmlContent = htmlContent;
   if (textContent) body.textContent = textContent;
-  if (chunk[0]?.attachment) body.attachment = chunk[0].attachment;
-  if (scope.defaults?.tags) body.tags = scope.defaults.tags;
-  if (scheduledAt) body.scheduledAt = scheduledAt;
 
   return body;
 }
@@ -285,11 +281,11 @@ function buildChunkFailureProgress(
 
 export async function executeBatchChunk(
   chunk: BatchPreparedMessage[],
-  scope: BatchScope,
+  defaults: BatchEmailParams["defaults"],
   continueOnError: boolean,
 ): Promise<BatchChunkResult> {
   try {
-    const response = await sendBatchEmail(buildBatchBody(chunk, scope));
+    const response = await sendBatchEmail(buildBatchBody(chunk, defaults));
 
     if (isHttpSuccess(response.status)) {
       const messageIds = response.data?.messageIds ?? [];

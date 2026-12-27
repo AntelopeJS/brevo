@@ -20,7 +20,7 @@ The AntelopeJS Brevo module sends transactional email through the [Brevo](https:
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | [`@antelopejs/interface-email`](https://github.com/AntelopeJS/interface-email) | [Email](https://github.com/AntelopeJS/interface-email/tree/main/docs) |
 
-The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports plain text and HTML messages, batches, inline templates, Brevo template IDs, tags, and scheduled sends. An attachment can be a URL, a `Buffer`, or a string with `encoding: "base64"`. The module drops any other attachment and logs an error for a file path attachment. Brevo takes attachments per request, so `SendBatch` sends one request for each distinct set of attachments. Message metadata, priority, the `tracking` options, and inline `cid` attachments are not supported: the module does not send them to Brevo, and `GetCapabilities` reports them as `false`. It also ignores `messageId`, `inReplyTo`, `references`, `providerOptions`, and every `replyTo` address after the first.
+The module implements `Send`, `SendBatch`, `SendTemplate`, and `GetCapabilities`. It supports plain text and HTML messages, batches, inline templates, Brevo template IDs, tags, and scheduled sends. An attachment can be a URL, a `Buffer`, or a string with `encoding: "base64"`. The module drops any other attachment and logs an error for a file path attachment. Brevo takes the sender, tags, schedule and attachments per request, so `SendBatch` sends one request for each distinct combination of them. Message metadata, priority, the `tracking` options, and inline `cid` attachments are not supported: the module does not send them to Brevo, and `GetCapabilities` reports them as `false`. It also ignores `messageId`, `inReplyTo`, `references`, `providerOptions`, and every `replyTo` address after the first.
 
 ## Install
 
@@ -64,7 +64,7 @@ export default defineConfig({
 | Key              | Description                                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `apiKey`         | Required Brevo API key, supplied through `BREVO_API_KEY` in the example.                                                       |
-| `defaultSender`  | Optional sender, `{ email, name? }`, used when a message has no `from`. Batch sends use `defaults.from` or this sender.        |
+| `defaultSender`  | Optional sender, `{ email, name? }`, used when neither a message nor its batch `defaults` has a `from`.                        |
 | `emailWhitelist` | Optional array of regular-expression strings applied to `to`, `cc` and `bcc`. An omitted or empty array allows all recipients. |
 
 Without a message sender or `defaultSender`, sending returns a `MISSING_SENDER` error. Without a `to` address, it returns `MISSING_RECIPIENT`. To restrict development recipients, set `emailWhitelist` to an array such as `["@example\\.com$"]`.

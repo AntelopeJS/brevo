@@ -12,7 +12,6 @@ import type {
 import { type BrevoEmailBody, sendBatchEmail, sendEmail } from "./client";
 import {
   PROVIDER_NAME,
-  createBatchSendFailedResponse,
   createErrorResponse,
   createMissingRecipientResponse,
   createMissingSenderResponse,
@@ -38,10 +37,7 @@ import {
   parseTemplateId,
 } from "./template";
 import {
-  type BatchScope,
-  type BatchState,
   appendBatchProgress,
-  buildBatchFailureResponse,
   createBatchResponse,
   createInitialBatchState,
   executeBatchChunk,
@@ -185,33 +181,20 @@ export function Send(params: EmailParams): Promise<EmailResponse> {
 export async function SendBatch(
   params: BatchEmailParams,
 ): Promise<BatchEmailResponse> {
-  const sender = resolveSender(params.defaults?.from);
-  if (!sender) {
-    return buildBatchFailureResponse(params, createMissingSenderResponse());
-  }
-
-  let state: BatchState;
-  try {
-    state = createInitialBatchState(params);
-  } catch (error) {
-    return buildBatchFailureResponse(
-      params,
-      createBatchSendFailedResponse(
-        error instanceof Error ? error.message : String(error),
-      ),
-    );
-  }
-
+  const state = createInitialBatchState(params);
   const continueOnError = params.continueOnError ?? true;
   if (!continueOnError && state.failed > 0) {
     return createBatchResponse(params.messages.length, state);
   }
 
-  const scope: BatchScope = { defaults: params.defaults, sender };
   const chunks = splitIntoRequests(state.pending, params.defaults);
 
   for (const chunk of chunks) {
-    const chunkResult = await executeBatchChunk(chunk, scope, continueOnError);
+    const chunkResult = await executeBatchChunk(
+      chunk,
+      params.defaults,
+      continueOnError,
+    );
     appendBatchProgress(state, chunkResult);
     if (chunkResult.shouldStop) {
       break;

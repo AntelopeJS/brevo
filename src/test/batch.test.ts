@@ -361,3 +361,78 @@ describe("SendBatch limits and failures", () => {
     assert.equal(result.successful, 1667);
   });
 });
+
+describe("SendBatch sender, tags and schedule", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when a message's own sender, tags or schedule is dropped, or reaches another message", async () => {
+    const request = stubBatchRequest();
+    await SendBatch({
+      defaults: { subject: "News", text: "Shared", tags: ["news"] },
+      messages: [
+        { to: "a@example.com", subject: "News" },
+        {
+          to: "b@example.com",
+          subject: "News",
+          from: "own@example.com",
+          tags: ["own"],
+          schedule: { sendAt: new Date("2030-01-01T00:00:00Z") },
+        },
+        { to: "c@example.com", subject: "News" },
+      ],
+    });
+
+    const content = { subject: "News", textContent: "Shared" };
+    assert.deepStrictEqual(
+      request.getCalls().map((call) => call.args[0].data),
+      [
+        {
+          ...content,
+          sender: { email: "sender@example.com" },
+          tags: ["news"],
+          messageVersions: [
+            { to: [{ email: "a@example.com" }] },
+            { to: [{ email: "c@example.com" }] },
+          ],
+        },
+        {
+          ...content,
+          sender: { email: "own@example.com" },
+          tags: ["own"],
+          scheduledAt: "2030-01-01T00:00:00.000Z",
+          messageVersions: [{ to: [{ email: "b@example.com" }] }],
+        },
+      ],
+    );
+  });
+
+  it("fails when one message without a sender or with an invalid schedule fails the others", async () => {
+    const request = stubBatchRequest();
+    setConfig({ apiKey: "key" });
+    const from = "own@example.com";
+    const schedule = { sendAt: new Date("not a date") };
+    const result = await SendBatch({
+      messages: [
+        { to: "a@example.com", subject: "A", text: "A", from },
+        { to: "b@example.com", subject: "B", text: "B" },
+        { to: "c@example.com", subject: "C", text: "C", from, schedule },
+      ],
+    });
+
+    assert.deepStrictEqual(
+      result.responses.map((response) => [
+        response.recipient,
+        response.success,
+        response.error?.code,
+      ]),
+      [
+        ["a@example.com", true, undefined],
+        ["b@example.com", false, "MISSING_SENDER"],
+        ["c@example.com", false, "BATCH_SEND_FAILED"],
+      ],
+    );
+    assert.equal(request.callCount, 1);
+  });
+});
