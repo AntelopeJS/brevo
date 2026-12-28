@@ -19,7 +19,8 @@
     "url": "git+https://github.com/AntelopeJS/brevo.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/test"
   ],
   "main": "dist/index.js",
   "exports": {
