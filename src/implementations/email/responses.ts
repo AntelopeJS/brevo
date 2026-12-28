@@ -3,10 +3,11 @@ import type {
   EmailResponse,
 } from "@antelopejs/interface-email";
 
-import type {
-  ApiResponse,
-  BrevoBatchResponse,
-  BrevoEmailResponse,
+import {
+  type ApiResponse,
+  type BrevoBatchResponse,
+  type BrevoEmailResponse,
+  mayHaveSent,
 } from "./client";
 
 export const PROVIDER_NAME = "brevo";
@@ -61,24 +62,42 @@ export function createBatchItemResponse(
   return { ...base, batchId, index, recipient };
 }
 
-function isRetryableStatus(status: number): boolean {
-  return status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR_MIN;
+/** Builds the response for emails Brevo may have sent. It is not retryable, because a retry could send them twice. */
+function createUnknownOutcomeResponse(reason: string): EmailResponse {
+  return {
+    ...createErrorResponse(
+      "UNKNOWN_OUTCOME",
+      `Brevo may or may not have accepted the email: ${reason}`,
+      false,
+    ),
+    status: "unknown",
+  };
 }
 
-/** Builds the failed response for a non-2xx Brevo API reply. */
+/** Builds the response for a non-2xx Brevo API reply. */
 export function createApiErrorResponse(
   response: ApiResponse<BrevoEmailResponse>,
 ): EmailResponse {
+  const message = response.data?.message ?? `HTTP ${response.status}`;
+  if (response.status >= HTTP_SERVER_ERROR_MIN) {
+    return createUnknownOutcomeResponse(message);
+  }
+
   return createErrorResponse(
     response.data?.code ?? "API_ERROR",
-    response.data?.message ?? `HTTP ${response.status}`,
-    isRetryableStatus(response.status),
+    message,
+    response.status === HTTP_TOO_MANY_REQUESTS,
   );
 }
 
-/** Builds the failed response for batch messages that were never delivered to Brevo. */
-export function createBatchSendFailedResponse(message: string): EmailResponse {
-  return createErrorResponse("BATCH_SEND_FAILED", message, true);
+/** Builds the response for an error thrown by a send. `code` names the send when nothing reached Brevo. */
+export function createSendErrorResponse(
+  code: string,
+  error: Error,
+): EmailResponse {
+  return mayHaveSent(error)
+    ? createUnknownOutcomeResponse(error.message)
+    : createErrorResponse(code, error.message, true);
 }
 
 /** Maps one Brevo reply. A request that sends several emails reports the ID of the first one. */

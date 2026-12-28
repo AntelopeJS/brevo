@@ -14,9 +14,9 @@ import { type BrevoBatchBody, sendBatchEmail } from "./client";
 import {
   createApiErrorResponse,
   createBatchItemResponse,
-  createBatchSendFailedResponse,
   createMissingRecipientResponse,
   createMissingSenderResponse,
+  createSendErrorResponse,
   createSuccessResponse,
   isHttpSuccess,
 } from "./responses";
@@ -145,8 +145,9 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
       });
     } catch (error) {
       settle(
-        createBatchSendFailedResponse(
-          error instanceof Error ? error.message : String(error),
+        createSendErrorResponse(
+          "BATCH_SEND_FAILED",
+          error instanceof Error ? error : new Error(String(error)),
         ),
       );
     }
@@ -303,8 +304,9 @@ export async function executeBatchChunk(
     return {
       ...buildChunkFailureProgress(
         chunk,
-        createBatchSendFailedResponse(
-          error instanceof Error ? error.message : String(error),
+        createSendErrorResponse(
+          "BATCH_SEND_FAILED",
+          error instanceof Error ? error : new Error(String(error)),
         ),
       ),
       shouldStop: !continueOnError,

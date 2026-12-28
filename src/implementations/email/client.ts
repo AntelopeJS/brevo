@@ -1,5 +1,5 @@
 import type { TemplateEmailParams } from "@antelopejs/interface-email";
-import axios from "axios";
+import axios, { type AxiosError } from "axios";
 
 export interface BrevoAddress {
   email: string;
@@ -79,6 +79,21 @@ export interface BrevoBatchResponse {
 const BASE_URL = "https://api.brevo.com/v3";
 const TIMEOUT = 30000;
 
+/** The system calls that run before a connection opens. */
+const CONNECTING = new Set(["connect", "getaddrinfo"]);
+
+/** The errors of a refused certificate, which come before the request. */
+const REFUSED_CERTIFICATE = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
 type HttpMethod = "get" | "post" | "put" | "delete";
 
 let config: EmailClientConfig | undefined;
@@ -127,6 +142,22 @@ function isBatchResponse(body: unknown): body is BrevoBatchResponse {
     !("messageIds" in body) ||
     (Array.isArray(body.messageIds) && body.messageIds.every(isText))
   );
+}
+
+/** Node raises an `AggregateError` when the connection to each address of the host failed. */
+function hasNeverConnected({ cause, code, name }: AxiosError): boolean {
+  return (
+    name === "AggregateError" ||
+    REFUSED_CERTIFICATE.has(code ?? "") ||
+    (cause !== undefined &&
+      "syscall" in cause &&
+      CONNECTING.has(String(cause.syscall)))
+  );
+}
+
+/** Tells whether a failed request may have reached Brevo, which then may have sent the email. */
+export function mayHaveSent(error: Error): boolean {
+  return axios.isAxiosError(error) && !hasNeverConnected(error);
 }
 
 async function request<T>(

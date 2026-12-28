@@ -15,6 +15,7 @@ import {
   createErrorResponse,
   createMissingRecipientResponse,
   createMissingSenderResponse,
+  createSendErrorResponse,
   createSuccessResponse,
   mapApiResponse,
 } from "./responses";
@@ -166,10 +167,9 @@ async function sendMessage(
       personalize,
     );
   } catch (error) {
-    return createErrorResponse(
+    return createSendErrorResponse(
       "SEND_FAILED",
-      error instanceof Error ? error.message : String(error),
-      true,
+      error instanceof Error ? error : new Error(String(error)),
     );
   }
 }
@@ -214,10 +214,9 @@ export async function SendTemplate(
 
     return await sendProviderTemplate(params);
   } catch (error) {
-    return createErrorResponse(
+    return createSendErrorResponse(
       "SEND_TEMPLATE_FAILED",
-      error instanceof Error ? error.message : String(error),
-      true,
+      error instanceof Error ? error : new Error(String(error)),
     );
   }
 }
