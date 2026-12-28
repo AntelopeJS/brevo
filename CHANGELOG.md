@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.0.15
+
+[compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.14...v0.0.15)
+
+### 🩹 Fixes
+
+- **email:** Stop calling an email Brevo may have sent retryable ([#121](https://github.com/AntelopeJS/brevo/pull/121))
+- **email:** Stop losing attachments and named recipients, and report input mistakes clearly ([#122](https://github.com/AntelopeJS/brevo/pull/122))
+
+### 🏡 Chore
+
+- **deps:** Update pnpm to v10.34.10 ([#119](https://github.com/AntelopeJS/brevo/pull/119))
+- **deps:** Update non-major dependencies ([#120](https://github.com/AntelopeJS/brevo/pull/120))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.0.14
 
 [compare changes](https://github.com/AntelopeJS/brevo/compare/v0.0.13...v0.0.14)
