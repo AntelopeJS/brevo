@@ -11,7 +11,9 @@ import { type PersonalizeVersion, overrideDefaults } from "./message";
 export function isProviderTemplate(
   template: ProviderTemplate | InlineTemplate,
 ): template is ProviderTemplate {
-  return "id" in template;
+  return (
+    "id" in template && (template.id !== undefined || !("content" in template))
+  );
 }
 
 export function buildInlineTemplateEmailParams(

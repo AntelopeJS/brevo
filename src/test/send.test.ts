@@ -82,6 +82,30 @@ describe("Options left undefined", () => {
       ],
     });
   });
+
+  it("fails when an undefined id makes an inline template a Brevo one, or hides that a Brevo one lacks its id", async () => {
+    const request = stubRequest();
+    const inline = { id: undefined, content: "Hi", type: "text" as const };
+    const sent = await SendTemplate({ to: "a@example.com", template: inline });
+
+    assert.equal(sent.success, true);
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [{ email: "a@example.com" }],
+      subject: "",
+      textContent: "Hi",
+    });
+
+    const hosted = { id: "7" };
+    Reflect.set(hosted, "id", undefined);
+    const refused = await SendTemplate({
+      to: "a@example.com",
+      template: hosted,
+    });
+
+    assert.equal(refused.error?.code, "INVALID_TEMPLATE_ID");
+    assert.equal(request.callCount, 1);
+  });
 });
 
 describe("SendTemplate recipientVariables", () => {
