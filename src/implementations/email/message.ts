@@ -39,14 +39,17 @@ function mapAttachmentContent(attachment: Attachment): string | undefined {
 }
 
 function mapAttachment(attachment: Attachment): BrevoAttachment | null {
-  if ("path" in attachment) {
+  if ("path" in attachment && attachment.path !== undefined) {
     Logging.Error(
       `[brevo/email] PathAttachment not supported, "${attachment.filename}" ignored`,
     );
     return null;
   }
 
-  if ("url" in attachment) {
+  if (
+    "url" in attachment &&
+    (attachment.url !== undefined || !("content" in attachment))
+  ) {
     return { name: attachment.filename, url: attachment.url };
   }
 

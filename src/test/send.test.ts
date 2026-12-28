@@ -49,6 +49,41 @@ describe("Send and SendTemplate inputs", () => {
   });
 });
 
+describe("Options left undefined", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an undefined path or url makes an attachment lose its content", async () => {
+    const request = stubRequest();
+    const content = Buffer.from("A");
+    await Send({
+      to: "a@example.com",
+      subject: "Files",
+      attachments: [
+        { filename: "path.txt", content, path: undefined },
+        { filename: "url.txt", content, url: undefined },
+        {
+          filename: "link.txt",
+          url: "https://example.com/link",
+          path: undefined,
+        },
+      ],
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [{ email: "a@example.com" }],
+      subject: "Files",
+      attachment: [
+        { name: "path.txt", content: "QQ==" },
+        { name: "url.txt", content: "QQ==" },
+        { name: "link.txt", url: "https://example.com/link" },
+      ],
+    });
+  });
+});
+
 describe("SendTemplate recipientVariables", () => {
   afterEach(() => {
     sinon.restore();
