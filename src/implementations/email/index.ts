@@ -13,6 +13,7 @@ import { type BrevoEmailBody, sendBatchEmail, sendEmail } from "./client";
 import {
   PROVIDER_NAME,
   createErrorResponse,
+  createInvalidScheduleResponse,
   createMissingRecipientResponse,
   createMissingSenderResponse,
   createSendErrorResponse,
@@ -30,6 +31,7 @@ import {
   buildEmailBody,
   buildPersonalizedBody,
   buildTemplateBody,
+  hasInvalidSchedule,
 } from "./message";
 import {
   buildInlineTemplateEmailParams,
@@ -122,6 +124,10 @@ async function sendProviderTemplate(
     return createMissingRecipientResponse();
   }
 
+  if (hasInvalidSchedule(params.schedule)) {
+    return createInvalidScheduleResponse();
+  }
+
   const filtered = applyWhitelist(params);
   if (filtered.isEmpty) {
     Logging.Warn(
@@ -149,6 +155,10 @@ async function sendMessage(
 
     if (!hasRecipient(params.to)) {
       return createMissingRecipientResponse();
+    }
+
+    if (hasInvalidSchedule(params.schedule)) {
+      return createInvalidScheduleResponse();
     }
 
     const filtered = applyWhitelist(params);

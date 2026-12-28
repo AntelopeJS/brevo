@@ -4,7 +4,7 @@ import type { EmailAddress, EmailParams } from "@antelopejs/interface-email";
 import {
   type BrevoAddress,
   getDefaultSender,
-  getEmailWhitelist,
+  getWhitelistPatterns,
 } from "./client";
 
 export interface WhitelistResult {
@@ -14,14 +14,26 @@ export interface WhitelistResult {
   isEmpty: boolean;
 }
 
+/** Reads `Name <address>`, where a name in quotes may hold any character. */
+const NAMED_ADDRESS =
+  /^(?:"((?:[^"\\\r\n]|\\.)*)" *|([^"<>,;\r\n]*))<([^<>]*)>$/;
+
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
 }
 
 function formatAddress(address: EmailAddress): BrevoAddress {
-  return isAddressString(address)
-    ? { email: address }
-    : { email: address.email, name: address.name };
+  if (!isAddressString(address)) {
+    return { email: address.email, name: address.name };
+  }
+
+  const [, quoted, plain, email] = NAMED_ADDRESS.exec(address) ?? [];
+  if (email === undefined) {
+    return { email: address };
+  }
+
+  const name = quoted?.replace(/\\(.)/g, "$1") ?? plain?.trim();
+  return name ? { email, name } : { email };
 }
 
 export function formatAddresses(
@@ -57,7 +69,7 @@ function normalizeAddresses(
 }
 
 function extractEmail(address: EmailAddress): string {
-  return isAddressString(address) ? address : address.email;
+  return formatAddress(address).email;
 }
 
 export function hasRecipient(to: EmailAddress | EmailAddress[]): boolean {
@@ -108,10 +120,10 @@ function filterOptionalWhitelistedAddresses(
 export function applyWhitelist(
   params: Pick<EmailParams, "to" | "cc" | "bcc">,
 ): WhitelistResult {
-  const whitelist = getEmailWhitelist();
+  const patterns = getWhitelistPatterns();
   const normalizedTo = normalizeAddresses(params.to);
 
-  if (!whitelist || whitelist.length === 0) {
+  if (patterns.length === 0) {
     const cc = normalizeAddresses(params.cc);
     const bcc = normalizeAddresses(params.bcc);
 
@@ -123,7 +135,6 @@ export function applyWhitelist(
     };
   }
 
-  const patterns = whitelist.map((entry) => new RegExp(entry));
   const to = filterWhitelistedAddresses(normalizedTo, patterns);
   const cc = filterOptionalWhitelistedAddresses(params.cc, patterns);
   const bcc = filterOptionalWhitelistedAddresses(params.bcc, patterns);

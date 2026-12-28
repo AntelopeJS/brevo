@@ -1,7 +1,9 @@
 import sinon from "sinon";
 import assert from "node:assert";
 import axios, { AxiosHeaders } from "axios";
-import { Send, SendTemplate } from "@antelopejs/interface-email";
+import { Send, SendBatch, SendTemplate } from "@antelopejs/interface-email";
+
+import { construct } from "..";
 
 import {
   type BrevoBatchResponse,
@@ -46,6 +48,165 @@ describe("Send and SendTemplate inputs", () => {
       to: [{ email: "a@example.com" }],
       templateId: 42,
     });
+  });
+});
+
+describe("Options left undefined", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an undefined path or url makes an attachment lose its content", async () => {
+    const request = stubRequest();
+    const content = Buffer.from("A");
+    await Send({
+      to: "a@example.com",
+      subject: "Files",
+      attachments: [
+        { filename: "path.txt", content, path: undefined },
+        { filename: "url.txt", content, url: undefined },
+        {
+          filename: "link.txt",
+          url: "https://example.com/link",
+          path: undefined,
+        },
+      ],
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [{ email: "a@example.com" }],
+      subject: "Files",
+      attachment: [
+        { name: "path.txt", content: "QQ==" },
+        { name: "url.txt", content: "QQ==" },
+        { name: "link.txt", url: "https://example.com/link" },
+      ],
+    });
+  });
+
+  it("fails when an undefined id makes an inline template a Brevo one, or hides that a Brevo one lacks its id", async () => {
+    const request = stubRequest();
+    const inline = { id: undefined, content: "Hi", type: "text" as const };
+    const sent = await SendTemplate({ to: "a@example.com", template: inline });
+
+    assert.equal(sent.success, true);
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [{ email: "a@example.com" }],
+      subject: "",
+      textContent: "Hi",
+    });
+
+    const hosted = { id: "7" };
+    Reflect.set(hosted, "id", undefined);
+    const refused = await SendTemplate({
+      to: "a@example.com",
+      template: hosted,
+    });
+
+    assert.equal(refused.error?.code, "INVALID_TEMPLATE_ID");
+    assert.equal(request.callCount, 1);
+  });
+});
+
+describe("Name inside an address string", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when the whitelist reads the name and not the address", async () => {
+    const request = stubRequest();
+    setConfig({
+      apiKey: "key",
+      defaultSender: { email: "sender@example.com" },
+      emailWhitelist: ["@example\\.com$", "^ada@"],
+    });
+    await Send({
+      to: [
+        "Ada <ada@example.com>",
+        '"ada@example.com" <evil@other.org>',
+        "ada@example.com <evil@other.org>",
+        '"Lovelace, \\"Ada\\"" <lovelace@example.com>',
+      ],
+      cc: "<cc@example.com>",
+      subject: "Names",
+      text: "Body",
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      to: [
+        { email: "ada@example.com", name: "Ada" },
+        { email: "lovelace@example.com", name: 'Lovelace, "Ada"' },
+      ],
+      cc: [{ email: "cc@example.com" }],
+      subject: "Names",
+      textContent: "Body",
+    });
+  });
+
+  it("fails when recipientVariables keyed by the address miss a recipient with a name", async () => {
+    const request = stubRequest({ messageIds: ["email-a"] });
+    await SendTemplate({
+      to: "Ada <ada@example.com>",
+      template: { content: "Hi {{name}}", type: "text" },
+      recipientVariables: { "ada@example.com": { name: "Ada" } },
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "sender@example.com" },
+      subject: "",
+      textContent: "Hi {{name}}",
+      messageVersions: [
+        {
+          to: [{ email: "ada@example.com", name: "Ada" }],
+          textContent: "Hi Ada",
+        },
+      ],
+    });
+  });
+});
+
+describe("Mistakes a retry cannot fix", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an invalid schedule date is called retryable or does not name its field", async () => {
+    const request = stubRequest();
+    const schedule = { sendAt: new Date("not a date") };
+    const message = {
+      to: "a@example.com",
+      subject: "A",
+      text: "A",
+      schedule,
+    };
+    const batch = await SendBatch({ messages: [message] });
+
+    for (const result of [
+      await Send(message),
+      await SendTemplate({
+        to: "a@example.com",
+        template: { id: "7" },
+        schedule,
+      }),
+      batch.responses[0],
+    ]) {
+      const { code, field, retryable } = result?.error ?? {};
+      assert.deepStrictEqual(
+        [code, field, retryable],
+        ["INVALID_SCHEDULE", "schedule.sendAt", false],
+      );
+    }
+    assert.equal(request.called, false);
+  });
+
+  it("fails when an invalid whitelist pattern is found by the sends and not at start", async () => {
+    await assert.rejects(
+      construct({ apiKey: "key", emailWhitelist: ["("] }),
+      /Invalid regular expression/,
+    );
   });
 });
 

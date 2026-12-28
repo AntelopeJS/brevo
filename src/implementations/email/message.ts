@@ -39,14 +39,17 @@ function mapAttachmentContent(attachment: Attachment): string | undefined {
 }
 
 function mapAttachment(attachment: Attachment): BrevoAttachment | null {
-  if ("path" in attachment) {
+  if ("path" in attachment && attachment.path !== undefined) {
     Logging.Error(
       `[brevo/email] PathAttachment not supported, "${attachment.filename}" ignored`,
     );
     return null;
   }
 
-  if ("url" in attachment) {
+  if (
+    "url" in attachment &&
+    (attachment.url !== undefined || !("content" in attachment))
+  ) {
     return { name: attachment.filename, url: attachment.url };
   }
 
@@ -79,6 +82,12 @@ export function overrideDefaults<T extends object>(
 ): T {
   const given = Object.entries(own).filter(([, value]) => value !== undefined);
   return { ...own, ...defaults, ...Object.fromEntries(given) };
+}
+
+export function hasInvalidSchedule(schedule: EmailParams["schedule"]): boolean {
+  return (
+    schedule?.sendAt instanceof Date && Number.isNaN(schedule.sendAt.getTime())
+  );
 }
 
 export function formatScheduledAt(
