@@ -324,8 +324,7 @@ describe("SendBatch limits and failures", () => {
     });
 
     assert.equal(result.failed, 1);
-    assert.equal(result.responses[0]?.error?.code, "BATCH_SEND_FAILED");
-    assert.equal(result.responses[0]?.error?.message, "Invalid time value");
+    assert.equal(result.responses[0]?.error?.code, "INVALID_SCHEDULE");
     assert.equal(request.called, false);
   });
 
@@ -430,7 +429,7 @@ describe("SendBatch sender, tags and schedule", () => {
       [
         ["a@example.com", true, undefined],
         ["b@example.com", false, "MISSING_SENDER"],
-        ["c@example.com", false, "BATCH_SEND_FAILED"],
+        ["c@example.com", false, "INVALID_SCHEDULE"],
       ],
     );
     assert.equal(request.callCount, 1);

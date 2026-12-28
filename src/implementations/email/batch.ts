@@ -18,6 +18,7 @@ import {
   createMissingRecipientResponse,
   createMissingSenderResponse,
   createSuccessResponse,
+  createInvalidScheduleResponse,
   isHttpSuccess,
 } from "./responses";
 import {
@@ -31,6 +32,7 @@ import {
 import {
   buildMessageVersion,
   formatScheduledAt,
+  hasInvalidSchedule,
   mapAttachments,
   overrideDefaults,
 } from "./message";
@@ -125,6 +127,11 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
 
       if (!hasRecipient(merged.to)) {
         settle(createMissingRecipientResponse());
+        return;
+      }
+
+      if (hasInvalidSchedule(merged.schedule)) {
+        settle(createInvalidScheduleResponse());
         return;
       }
 

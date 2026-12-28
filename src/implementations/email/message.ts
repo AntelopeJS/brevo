@@ -84,6 +84,12 @@ export function overrideDefaults<T extends object>(
   return { ...own, ...defaults, ...Object.fromEntries(given) };
 }
 
+export function hasInvalidSchedule(schedule: EmailParams["schedule"]): boolean {
+  return (
+    schedule?.sendAt instanceof Date && Number.isNaN(schedule.sendAt.getTime())
+  );
+}
+
 export function formatScheduledAt(
   schedule: EmailParams["schedule"],
 ): string | undefined {

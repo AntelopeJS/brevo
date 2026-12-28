@@ -32,11 +32,12 @@ export function createErrorResponse(
   code: string,
   message: string,
   retryable: boolean,
+  field?: string,
 ): EmailResponse {
   return {
     success: false,
     status: "failed",
-    error: { code, message, retryable },
+    error: { code, message, retryable, ...(field && { field }) },
     timestamp: new Date(),
     provider: PROVIDER_NAME,
   };
@@ -99,6 +100,15 @@ export function createMissingRecipientResponse(): EmailResponse {
     "MISSING_RECIPIENT",
     "No recipient address provided in `to`",
     false,
+  );
+}
+
+export function createInvalidScheduleResponse(): EmailResponse {
+  return createErrorResponse(
+    "INVALID_SCHEDULE",
+    "`schedule.sendAt` is not a valid date",
+    false,
+    "schedule.sendAt",
   );
 }
 

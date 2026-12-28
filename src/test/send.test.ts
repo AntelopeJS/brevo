@@ -1,7 +1,7 @@
 import sinon from "sinon";
 import assert from "node:assert";
 import axios, { AxiosHeaders } from "axios";
-import { Send, SendTemplate } from "@antelopejs/interface-email";
+import { Send, SendBatch, SendTemplate } from "@antelopejs/interface-email";
 
 import {
   type BrevoBatchResponse,
@@ -163,6 +163,41 @@ describe("Name inside an address string", () => {
         },
       ],
     });
+  });
+});
+
+describe("Mistakes a retry cannot fix", () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it("fails when an invalid schedule date is called retryable or does not name its field", async () => {
+    const request = stubRequest();
+    const schedule = { sendAt: new Date("not a date") };
+    const message = {
+      to: "a@example.com",
+      subject: "A",
+      text: "A",
+      schedule,
+    };
+    const batch = await SendBatch({ messages: [message] });
+
+    for (const result of [
+      await Send(message),
+      await SendTemplate({
+        to: "a@example.com",
+        template: { id: "7" },
+        schedule,
+      }),
+      batch.responses[0],
+    ]) {
+      const { code, field, retryable } = result?.error ?? {};
+      assert.deepStrictEqual(
+        [code, field, retryable],
+        ["INVALID_SCHEDULE", "schedule.sendAt", false],
+      );
+    }
+    assert.equal(request.called, false);
   });
 });
 
