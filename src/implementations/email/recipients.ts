@@ -4,7 +4,7 @@ import type { EmailAddress, EmailParams } from "@antelopejs/interface-email";
 import {
   type BrevoAddress,
   getDefaultSender,
-  getEmailWhitelist,
+  getWhitelistPatterns,
 } from "./client";
 
 export interface WhitelistResult {
@@ -120,10 +120,10 @@ function filterOptionalWhitelistedAddresses(
 export function applyWhitelist(
   params: Pick<EmailParams, "to" | "cc" | "bcc">,
 ): WhitelistResult {
-  const whitelist = getEmailWhitelist();
+  const patterns = getWhitelistPatterns();
   const normalizedTo = normalizeAddresses(params.to);
 
-  if (!whitelist || whitelist.length === 0) {
+  if (patterns.length === 0) {
     const cc = normalizeAddresses(params.cc);
     const bcc = normalizeAddresses(params.bcc);
 
@@ -135,7 +135,6 @@ export function applyWhitelist(
     };
   }
 
-  const patterns = whitelist.map((entry) => new RegExp(entry));
   const to = filterWhitelistedAddresses(normalizedTo, patterns);
   const cc = filterOptionalWhitelistedAddresses(params.cc, patterns);
   const bcc = filterOptionalWhitelistedAddresses(params.bcc, patterns);

@@ -83,6 +83,8 @@ type HttpMethod = "get" | "post" | "put" | "delete";
 
 let config: EmailClientConfig | undefined;
 
+let whitelistPatterns: RegExp[] = [];
+
 function getConfig(): EmailClientConfig {
   if (!config) {
     throw new Error("Email client config not initialized");
@@ -91,6 +93,9 @@ function getConfig(): EmailClientConfig {
 }
 
 export function setConfig(newConfig: EmailClientConfig): void {
+  whitelistPatterns = (newConfig.emailWhitelist ?? []).map(
+    (pattern) => new RegExp(pattern),
+  );
   config = newConfig;
 }
 
@@ -98,8 +103,8 @@ export function getDefaultSender(): BrevoAddress | undefined {
   return getConfig().defaultSender;
 }
 
-export function getEmailWhitelist(): string[] | undefined {
-  return getConfig().emailWhitelist;
+export function getWhitelistPatterns(): RegExp[] {
+  return whitelistPatterns;
 }
 
 function isText(value: unknown): value is string {

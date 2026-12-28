@@ -61,11 +61,11 @@ export default defineConfig({
 });
 ```
 
-| Key              | Description                                                                                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`         | Required Brevo API key, supplied through `BREVO_API_KEY` in the example.                                                                                                        |
-| `defaultSender`  | Optional sender, `{ email, name? }`, used when neither a message nor its batch `defaults` has a `from`.                                                                         |
-| `emailWhitelist` | Optional array of regular-expression strings applied to the address, without its name, of each `to`, `cc` and `bcc` recipient. An omitted or empty array allows all recipients. |
+| Key              | Description                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`         | Required Brevo API key, supplied through `BREVO_API_KEY` in the example.                                                                                                                                                         |
+| `defaultSender`  | Optional sender, `{ email, name? }`, used when neither a message nor its batch `defaults` has a `from`.                                                                                                                          |
+| `emailWhitelist` | Optional array of regular-expression strings applied to the address, without its name, of each `to`, `cc` and `bcc` recipient. An omitted or empty array allows all recipients. An invalid expression stops the module at start. |
 
 Without a message sender or `defaultSender`, sending returns a `MISSING_SENDER` error. Without a `to` address, it returns `MISSING_RECIPIENT`. To restrict development recipients, set `emailWhitelist` to an array such as `["@example\\.com$"]`.
 

@@ -3,6 +3,8 @@ import assert from "node:assert";
 import axios, { AxiosHeaders } from "axios";
 import { Send, SendBatch, SendTemplate } from "@antelopejs/interface-email";
 
+import { construct } from "..";
+
 import {
   type BrevoBatchResponse,
   setConfig,
@@ -198,6 +200,13 @@ describe("Mistakes a retry cannot fix", () => {
       );
     }
     assert.equal(request.called, false);
+  });
+
+  it("fails when an invalid whitelist pattern is found by the sends and not at start", async () => {
+    await assert.rejects(
+      construct({ apiKey: "key", emailWhitelist: ["("] }),
+      /Invalid regular expression/,
+    );
   });
 });
 
