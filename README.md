@@ -94,6 +94,8 @@ const result = await Send({
 
 `result.success` tells you whether the Brevo API accepted the request, apart from the whitelist case above. A successful send has the status `queued`, which does not confirm delivery. On a failure, `result.error` holds the error code and message.
 
+When the answer never came or was a server error, Brevo may have sent the email. `result.status` is then `unknown`, the error code `UNKNOWN_OUTCOME`, and `retryable` `false`, because a retry could deliver the email twice.
+
 `SendTemplate` accepts inline templates with `{{variable}}` substitution or a Brevo template ID as a numeric string. Inline substitution does not escape HTML, so escape untrusted values before inserting them into HTML templates.
 
 With `recipientVariables`, `SendTemplate` sends each `to` address its own email, in one Brevo request. A recipient's own values win over `variables`, and an address without an entry gets `variables` only. Keys must match the `to` address exactly. The `cc` and `bcc` recipients get a copy of every one of these emails, and `messageId` is the ID of the first. Brevo refuses a request over 1,000 `to` addresses, or over 2,000 recipients with the copies counted.
