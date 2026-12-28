@@ -14,14 +14,26 @@ export interface WhitelistResult {
   isEmpty: boolean;
 }
 
+/** Reads `Name <address>`, where a name in quotes may hold any character. */
+const NAMED_ADDRESS =
+  /^(?:"((?:[^"\\\r\n]|\\.)*)" *|([^"<>,;\r\n]*))<([^<>]*)>$/;
+
 function isAddressString(address: EmailAddress): address is string {
   return typeof address === "string";
 }
 
 function formatAddress(address: EmailAddress): BrevoAddress {
-  return isAddressString(address)
-    ? { email: address }
-    : { email: address.email, name: address.name };
+  if (!isAddressString(address)) {
+    return { email: address.email, name: address.name };
+  }
+
+  const [, quoted, plain, email] = NAMED_ADDRESS.exec(address) ?? [];
+  if (email === undefined) {
+    return { email: address };
+  }
+
+  const name = quoted?.replace(/\\(.)/g, "$1") ?? plain?.trim();
+  return name ? { email, name } : { email };
 }
 
 export function formatAddresses(
@@ -57,7 +69,7 @@ function normalizeAddresses(
 }
 
 function extractEmail(address: EmailAddress): string {
-  return isAddressString(address) ? address : address.email;
+  return formatAddress(address).email;
 }
 
 export function hasRecipient(to: EmailAddress | EmailAddress[]): boolean {
