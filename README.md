@@ -112,7 +112,7 @@ With `recipientVariables`, `SendTemplate` sends each `to` address its own email,
 
 | Package                       | Supported | Tested with |
 | ----------------------------- | --------- | ----------- |
-| `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.6`     |
+| `@antelopejs/interface-core`  | `~0.5.1`  | `0.5.7`     |
 | `@antelopejs/interface-email` | `~0.2.2`  | `0.2.4`     |
 
 <!-- antelopejs-docs-compat:end -->
