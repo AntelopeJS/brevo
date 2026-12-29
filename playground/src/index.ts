@@ -25,11 +25,10 @@ export async function start(): Promise<void> {
     subject: "[Brevo Test] Email Test",
     html: `
       <h1>Test email</h1>
-      <p>Cet email est un test de l'interface email Brevo.</p>
-      <p><a href="https://antelopejs.com">Cliquez ici pour visiter AntelopeJS</a></p>
+      <p>This email is a test of the Brevo email interface.</p>
+      <p><a href="https://antelopejs.com">Click here to visit AntelopeJS</a></p>
     `,
-    text: "Test email - Ouvrez la version HTML pour voir le contenu.",
-    tracking: { opens: true, clicks: true },
+    text: "Test email - Open the HTML version to view the content.",
     tags: ["playground-test"],
   });
 

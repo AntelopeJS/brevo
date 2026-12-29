@@ -123,15 +123,10 @@ Use the Node.js version in `.nvmrc` and the pnpm version in the `packageManager`
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm prepack
-pnpm lint
-pnpm format:check
-pnpm knip
-pnpm typecheck
-pnpm test
+pnpm run checks
 ```
 
-Tests mock HTTP requests and do not require a Brevo API key or send real email. Read the [contribution guidelines](CONTRIBUTING.md) before opening a pull request.
+Tests mock HTTP requests and do not require a Brevo API key or send real email. Read the [contribution guidelines](https://github.com/AntelopeJS/.github/blob/main/CONTRIBUTING.md) before opening a pull request.
 
 ## Part of AntelopeJS
 

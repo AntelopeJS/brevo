@@ -12,11 +12,13 @@ import {
   type BrevoEmailBody,
   type BrevoMessageVersion,
 } from "./client";
-import {
-  type WhitelistResult,
-  formatAddresses,
-  formatSingleAddress,
-} from "./recipients";
+import { formatAddresses, formatSingleAddress } from "./recipients";
+
+/** The fields Brevo takes once per request, so messages that differ on one cannot share a request. */
+export type RequestFields = Pick<
+  BrevoBatchBody,
+  "attachment" | "scheduledAt" | "sender" | "tags"
+>;
 
 export type PersonalizeVersion = (
   email: string,
@@ -61,7 +63,7 @@ function mapAttachment(attachment: Attachment): BrevoAttachment | null {
   return { name: attachment.filename, content };
 }
 
-export function mapAttachments(
+function mapAttachments(
   attachments: Attachment[] | undefined,
 ): BrevoAttachment[] | undefined {
   if (!attachments || attachments.length === 0) {
@@ -90,7 +92,7 @@ export function hasInvalidSchedule(schedule: EmailParams["schedule"]): boolean {
   );
 }
 
-export function formatScheduledAt(
+function formatScheduledAt(
   schedule: EmailParams["schedule"],
 ): string | undefined {
   if (!schedule?.sendAt) {
@@ -102,12 +104,27 @@ export function formatScheduledAt(
     : schedule.sendAt;
 }
 
+export function buildRequestFields(
+  params: Pick<EmailParams, "attachments" | "schedule" | "tags">,
+  sender: BrevoAddress,
+): RequestFields {
+  const fields: RequestFields = { sender };
+  const attachment = mapAttachments(params.attachments);
+  const scheduledAt = formatScheduledAt(params.schedule);
+
+  if (attachment) fields.attachment = attachment;
+  if (params.tags) fields.tags = params.tags;
+  if (scheduledAt) fields.scheduledAt = scheduledAt;
+
+  return fields;
+}
+
 export function buildEmailBody(
   params: EmailParams,
   sender: BrevoAddress,
 ): BrevoEmailBody {
   const body: BrevoEmailBody = {
-    sender,
+    ...buildRequestFields(params, sender),
     to: formatAddresses(params.to) ?? [],
     subject: params.subject,
   };
@@ -115,17 +132,12 @@ export function buildEmailBody(
   const cc = formatAddresses(params.cc);
   const bcc = formatAddresses(params.bcc);
   const replyTo = formatSingleAddress(params.replyTo);
-  const attachments = mapAttachments(params.attachments);
-  const scheduledAt = formatScheduledAt(params.schedule);
 
   if (params.html) body.htmlContent = params.html;
   if (params.text) body.textContent = params.text;
   if (cc) body.cc = cc;
   if (bcc) body.bcc = bcc;
   if (replyTo) body.replyTo = replyTo;
-  if (attachments) body.attachment = attachments;
-  if (params.tags) body.tags = params.tags;
-  if (scheduledAt) body.scheduledAt = scheduledAt;
 
   return body;
 }
@@ -163,28 +175,22 @@ export function buildTemplateBody(
   params: TemplateEmailParams,
   sender: BrevoAddress,
   templateId: number,
-  filtered: WhitelistResult,
 ): BrevoEmailBody {
   const body: BrevoEmailBody = {
-    sender,
-    to: formatAddresses(filtered.to) ?? [],
+    ...buildRequestFields(params, sender),
+    to: formatAddresses(params.to) ?? [],
     templateId,
   };
 
-  const cc = formatAddresses(filtered.cc);
-  const bcc = formatAddresses(filtered.bcc);
+  const cc = formatAddresses(params.cc);
+  const bcc = formatAddresses(params.bcc);
   const replyTo = formatSingleAddress(params.replyTo);
-  const attachments = mapAttachments(params.attachments);
-  const scheduledAt = formatScheduledAt(params.schedule);
 
   if (params.subject) body.subject = params.subject;
   if (params.variables) body.params = params.variables;
   if (cc) body.cc = cc;
   if (bcc) body.bcc = bcc;
   if (replyTo) body.replyTo = replyTo;
-  if (attachments) body.attachment = attachments;
-  if (params.tags) body.tags = params.tags;
-  if (scheduledAt) body.scheduledAt = scheduledAt;
 
   return body;
 }

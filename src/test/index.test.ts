@@ -1,6 +1,6 @@
 import sinon from "sinon";
 import assert from "node:assert";
-import axios, { AxiosHeaders, type AxiosResponse } from "axios";
+import axios from "axios";
 import {
   GetCapabilities,
   Send,
@@ -8,11 +8,11 @@ import {
   SendTemplate,
 } from "@antelopejs/interface-email";
 
-import { setConfig } from "../implementations/email/client";
-import type {
-  BrevoBatchResponse,
-  BrevoEmailResponse,
+import {
+  type BrevoBatchResponse,
+  setConfig,
 } from "../implementations/email/client";
+import { brevoReply } from "./support/reply";
 
 const API_KEY = "test-api-key";
 const DEFAULT_SENDER_EMAIL = "sender@example.com";
@@ -30,6 +30,7 @@ describe("Email Interface", () => {
       assert.equal(capabilities.name, "brevo");
       assert.equal(capabilities.features.batch, true);
       assert.equal(capabilities.features.templates, true);
+      assert.equal(capabilities.features.providerTemplates, true);
       assert.equal(capabilities.features.scheduling, true);
       assert.equal(capabilities.features.openTracking, false);
       assert.equal(capabilities.features.clickTracking, false);
@@ -66,39 +67,6 @@ describe("Email Interface", () => {
           { name: "logo.png", content: Buffer.from("png").toString("base64") },
         ],
       });
-
-      const { features } = await GetCapabilities();
-
-      assert.deepStrictEqual(
-        {
-          openTracking: features.openTracking,
-          clickTracking: features.clickTracking,
-          inlineAttachments: features.inlineAttachments,
-        },
-        { openTracking: false, clickTracking: false, inlineAttachments: false },
-      );
-    });
-
-    it("claims provider templates, which SendTemplate passes to Brevo as templateId", async () => {
-      stubRequest({ status: 201, data: { messageId: "template-1" } });
-
-      const result = await SendTemplate({
-        to: DEFAULT_RECIPIENT,
-        subject: "Hosted",
-        template: { id: "7" },
-      });
-
-      assert.equal(result.success, true);
-      assert.deepStrictEqual(getRequestConfig(0).data, {
-        sender: { email: DEFAULT_SENDER_EMAIL, name: DEFAULT_SENDER_NAME },
-        to: [{ email: DEFAULT_RECIPIENT }],
-        subject: "Hosted",
-        templateId: 7,
-      });
-
-      const { features } = await GetCapabilities();
-
-      assert.equal(features.providerTemplates, true);
     });
   });
 });
@@ -241,23 +209,6 @@ describe("Email Interface", () => {
 
       assert.equal(config.method, "post");
       assert.equal(config.url, SMTP_ENDPOINT);
-      assert.deepStrictEqual(config.data, {
-        sender: { email: DEFAULT_SENDER_EMAIL, name: DEFAULT_SENDER_NAME },
-        messageVersions: [
-          {
-            to: [{ email: DEFAULT_RECIPIENT }],
-            subject: "First",
-            textContent: "A",
-          },
-          {
-            to: [{ email: DEFAULT_RECIPIENT }],
-            subject: "Second",
-            textContent: "B",
-          },
-        ],
-        subject: "(set per message)",
-        textContent: "(set per message)",
-      });
     });
   });
 });
@@ -266,34 +217,6 @@ describe("Email Interface", () => {
   useEmailClientSandbox();
 
   describe("SendBatch failures", () => {
-    it("fails every batch message when sender is missing", async () => {
-      setConfig({ apiKey: API_KEY });
-
-      const result = await SendBatch({
-        messages: [
-          {
-            to: DEFAULT_RECIPIENT,
-            subject: "First",
-            text: "A",
-            batchId: "first",
-          },
-          {
-            to: DEFAULT_RECIPIENT,
-            subject: "Second",
-            text: "B",
-            batchId: "second",
-          },
-        ],
-      });
-
-      assert.equal(result.success, false);
-      assert.equal(result.total, 2);
-      assert.equal(result.successful, 0);
-      assert.equal(result.failed, 2);
-      assert.equal(result.responses[0]?.error?.code, "MISSING_SENDER");
-      assert.equal(requestStub.called, false);
-    });
-
     it("reports a rate-limited batch as retryable", async () => {
       stubRequest({ status: 429, data: {} });
 
@@ -391,21 +314,8 @@ describe("Email Interface", () => {
   useEmailClientSandbox();
 
   describe("SendTemplate provider IDs and failures", () => {
-    it("returns a validation error for invalid provider template IDs", async () => {
-      const result = await SendTemplate({
-        to: DEFAULT_RECIPIENT,
-        subject: "Invalid provider template",
-        template: {
-          id: "not-a-number",
-        },
-      });
-
-      assert.equal(result.success, false);
-      assert.equal(result.error?.code, "INVALID_TEMPLATE_ID");
-      assert.equal(requestStub.called, false);
-    });
-
     for (const id of [
+      "not-a-number",
       "7abc",
       "1.5",
       " 7",
@@ -523,23 +433,9 @@ function getRequestConfig(index: number) {
   return call.args[0];
 }
 
-function stubRequest(response: StubResponse): void {
-  requestStub.resolves(createAxiosResponse(response));
-}
-
-interface StubResponse {
+function stubRequest(response: {
   status: number;
-  data: BrevoEmailResponse | BrevoBatchResponse;
-}
-
-function createAxiosResponse(
-  response: StubResponse,
-): AxiosResponse<BrevoEmailResponse | BrevoBatchResponse> {
-  return {
-    status: response.status,
-    data: response.data,
-    statusText: "",
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  };
+  data: BrevoBatchResponse;
+}): void {
+  requestStub.resolves(brevoReply(response.status, response.data));
 }

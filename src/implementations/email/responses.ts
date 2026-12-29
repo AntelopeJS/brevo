@@ -1,12 +1,8 @@
-import type {
-  BatchEmailMessageResponse,
-  EmailResponse,
-} from "@antelopejs/interface-email";
+import type { EmailResponse } from "@antelopejs/interface-email";
 
 import {
   type ApiResponse,
   type BrevoBatchResponse,
-  type BrevoEmailResponse,
   mayHaveSent,
 } from "./client";
 
@@ -54,15 +50,6 @@ export function createSuccessResponse(messageId?: string): EmailResponse {
   };
 }
 
-export function createBatchItemResponse(
-  base: EmailResponse,
-  batchId: string | undefined,
-  index: number,
-  recipient: string,
-): BatchEmailMessageResponse {
-  return { ...base, batchId, index, recipient };
-}
-
 /** Builds the response for emails Brevo may have sent. It is not retryable, because a retry could send them twice. */
 function createUnknownOutcomeResponse(reason: string): EmailResponse {
   return {
@@ -77,7 +64,7 @@ function createUnknownOutcomeResponse(reason: string): EmailResponse {
 
 /** Builds the response for a non-2xx Brevo API reply. */
 export function createApiErrorResponse(
-  response: ApiResponse<BrevoEmailResponse>,
+  response: ApiResponse<BrevoBatchResponse>,
 ): EmailResponse {
   const message = response.data?.message ?? `HTTP ${response.status}`;
   if (response.status >= HTTP_SERVER_ERROR_MIN) {

@@ -20,9 +20,6 @@ export default defineConfig({
       },
     },
   },
-  envOverrides: {
-    BREVO_API_KEY: "modules.local.config.apiKey",
-  },
   test: {
     folder: "dist/test",
   },
