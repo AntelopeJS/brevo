@@ -2,11 +2,6 @@ import { defineConfig } from "@antelopejs/interface-core/config";
 
 export default defineConfig({
   name: "brevo-playground",
-  logging: {
-    channelFilter: {
-      "*": "INFO",
-    },
-  },
   modules: {
     brevo: {
       source: {

@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 
 import { Logging } from "@antelopejs/interface-core/logging";
 import type {
-  BatchEmailMessage,
   BatchEmailMessageResponse,
   BatchEmailParams,
   BatchEmailResponse,
@@ -10,19 +9,17 @@ import type {
   EmailResponse,
 } from "@antelopejs/interface-email";
 
-import { type BrevoBatchBody, sendBatchEmail } from "./client";
+import { type BrevoBatchBody, sendEmail } from "./client";
 import {
   createApiErrorResponse,
-  createBatchItemResponse,
+  createInvalidScheduleResponse,
   createMissingRecipientResponse,
   createMissingSenderResponse,
   createSendErrorResponse,
   createSuccessResponse,
-  createInvalidScheduleResponse,
   isHttpSuccess,
 } from "./responses";
 import {
-  applyFilteredRecipientsToEmailParams,
   applyWhitelist,
   countRecipients,
   getFirstRecipient,
@@ -30,38 +27,23 @@ import {
   resolveSender,
 } from "./recipients";
 import {
+  type RequestFields,
   buildMessageVersion,
-  formatScheduledAt,
+  buildRequestFields,
   hasInvalidSchedule,
-  mapAttachments,
   overrideDefaults,
 } from "./message";
-
-/** The fields Brevo takes once per request, so messages that differ on one cannot share a request. */
-type BatchRequestFields = Pick<
-  BrevoBatchBody,
-  "attachment" | "scheduledAt" | "sender" | "tags"
->;
 
 interface BatchPreparedMessage {
   batchId: string | undefined;
   index: number;
   params: EmailParams;
-  requestFields: BatchRequestFields;
+  requestFields: RequestFields;
 }
 
-interface BatchProgress {
-  responses: BatchEmailMessageResponse[];
-  successful: number;
-  failed: number;
-}
-
-interface BatchChunkResult extends BatchProgress {
-  shouldStop: boolean;
-}
-
-interface BatchState extends BatchProgress {
+interface BatchState {
   pending: BatchPreparedMessage[];
+  responses: BatchEmailMessageResponse[];
 }
 
 const MAX_REQUEST_MESSAGES = 1000;
@@ -74,48 +56,21 @@ type ContentField = (typeof CONTENT_FIELDS)[number];
 
 const OVERRIDDEN_VALUE = "(set per message)";
 
-function buildRequestFields(
-  params: EmailParams,
-  sender: BatchRequestFields["sender"],
-): BatchRequestFields {
-  const fields: BatchRequestFields = { sender };
-  const attachment = mapAttachments(params.attachments);
-  const scheduledAt = formatScheduledAt(params.schedule);
-
-  if (attachment) fields.attachment = attachment;
-  if (params.tags) fields.tags = params.tags;
-  if (scheduledAt) fields.scheduledAt = scheduledAt;
-
-  return fields;
-}
-
-function mergeBatchMessage(
-  defaults: Partial<EmailParams> | undefined,
-  message: BatchEmailMessage,
-): EmailParams {
-  return overrideDefaults(defaults, message);
-}
-
 export function createInitialBatchState(params: BatchEmailParams): BatchState {
   const state: BatchState = {
     pending: [],
     responses: [],
-    successful: 0,
-    failed: 0,
   };
 
   params.messages.forEach((message, index) => {
-    const merged = mergeBatchMessage(params.defaults, message);
+    const merged = overrideDefaults<EmailParams>(params.defaults, message);
     const settle = (response: EmailResponse): void => {
-      state.responses.push(
-        createBatchItemResponse(
-          response,
-          message.batchId,
-          index,
-          getFirstRecipient(merged.to),
-        ),
-      );
-      state[response.success ? "successful" : "failed"] += 1;
+      state.responses.push({
+        ...response,
+        batchId: message.batchId,
+        index,
+        recipient: getFirstRecipient(merged.to),
+      });
     };
 
     try {
@@ -136,7 +91,7 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
       }
 
       const filtered = applyWhitelist(merged);
-      if (filtered.isEmpty) {
+      if (!filtered) {
         Logging.Warn(
           "[brevo/email] All recipients filtered by whitelist, skipping batch message",
         );
@@ -147,8 +102,8 @@ export function createInitialBatchState(params: BatchEmailParams): BatchState {
       state.pending.push({
         batchId: message.batchId,
         index,
-        params: applyFilteredRecipientsToEmailParams(merged, filtered),
-        requestFields: buildRequestFields(merged, sender),
+        params: filtered,
+        requestFields: buildRequestFields(filtered, sender),
       });
     } catch (error) {
       settle(
@@ -192,7 +147,7 @@ function splitIntoChunks(
 /**
  * Splits the messages into one chunk per Brevo request. All messages of a chunk set the same content fields
  * beyond `defaults`, so each one overrides every placeholder of {@link buildBatchBody}. They also share the same
- * {@link BatchRequestFields}.
+ * {@link RequestFields}.
  */
 export function splitIntoRequests(
   pending: BatchPreparedMessage[],
@@ -247,100 +202,51 @@ function buildBatchBody(
   return body;
 }
 
-function buildChunkSuccessProgress(
+function settleChunk(
   chunk: BatchPreparedMessage[],
-  messageIds: string[],
-): BatchProgress {
-  const responses = chunk.map((entry, index) =>
-    createBatchItemResponse(
-      createSuccessResponse(messageIds[index]),
-      entry.batchId,
-      entry.index,
-      getFirstRecipient(entry.params.to),
-    ),
-  );
-
-  return {
-    responses,
-    successful: responses.length,
-    failed: 0,
-  };
-}
-
-function buildChunkFailureProgress(
-  chunk: BatchPreparedMessage[],
-  error: EmailResponse,
-): BatchProgress {
-  const responses = chunk.map((entry) =>
-    createBatchItemResponse(
-      error,
-      entry.batchId,
-      entry.index,
-      getFirstRecipient(entry.params.to),
-    ),
-  );
-
-  return {
-    responses,
-    successful: 0,
-    failed: responses.length,
-  };
+  toResponse: (index: number) => EmailResponse,
+): BatchEmailMessageResponse[] {
+  return chunk.map((entry, index) => ({
+    ...toResponse(index),
+    batchId: entry.batchId,
+    index: entry.index,
+    recipient: getFirstRecipient(entry.params.to),
+  }));
 }
 
 export async function executeBatchChunk(
   chunk: BatchPreparedMessage[],
   defaults: BatchEmailParams["defaults"],
-  continueOnError: boolean,
-): Promise<BatchChunkResult> {
+): Promise<BatchEmailMessageResponse[]> {
   try {
-    const response = await sendBatchEmail(buildBatchBody(chunk, defaults));
+    const response = await sendEmail(buildBatchBody(chunk, defaults));
 
     if (isHttpSuccess(response.status)) {
       const messageIds = response.data?.messageIds ?? [];
-      return {
-        ...buildChunkSuccessProgress(chunk, messageIds),
-        shouldStop: false,
-      };
+      return settleChunk(chunk, (index) =>
+        createSuccessResponse(messageIds[index]),
+      );
     }
 
-    return {
-      ...buildChunkFailureProgress(chunk, createApiErrorResponse(response)),
-      shouldStop: !continueOnError,
-    };
+    return settleChunk(chunk, () => createApiErrorResponse(response));
   } catch (error) {
-    return {
-      ...buildChunkFailureProgress(
-        chunk,
-        createSendErrorResponse(
-          "BATCH_SEND_FAILED",
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      ),
-      shouldStop: !continueOnError,
-    };
+    const sendError = error instanceof Error ? error : new Error(String(error));
+    return settleChunk(chunk, () =>
+      createSendErrorResponse("BATCH_SEND_FAILED", sendError),
+    );
   }
-}
-
-export function appendBatchProgress(
-  target: BatchProgress,
-  source: BatchProgress,
-): void {
-  target.responses.push(...source.responses);
-  target.successful += source.successful;
-  target.failed += source.failed;
 }
 
 export function createBatchResponse(
   total: number,
-  progress: BatchProgress,
+  responses: BatchEmailMessageResponse[],
 ): BatchEmailResponse {
+  const failed = responses.filter((response) => !response.success).length;
   return {
-    success: progress.failed === 0,
+    success: failed === 0,
     total,
-    successful: progress.successful,
-    failed: progress.failed,
-    responses: [...progress.responses].sort(
-      (left, right) => left.index - right.index,
-    ),
+    successful: responses.length - failed,
+    failed,
+    responses: [...responses].sort((left, right) => left.index - right.index),
   };
 }

@@ -50,23 +50,11 @@ export interface BrevoMessageVersion {
   params?: TemplateEmailParams["variables"];
 }
 
-export interface BrevoBatchBody {
-  sender?: BrevoAddress;
-  subject?: string;
-  htmlContent?: string;
-  textContent?: string;
-  attachment?: BrevoAttachment[];
-  templateId?: number;
-  tags?: string[];
-  scheduledAt?: string;
-  params?: TemplateEmailParams["variables"];
+export interface BrevoBatchBody extends Omit<
+  BrevoEmailBody,
+  "to" | "cc" | "bcc" | "replyTo"
+> {
   messageVersions: BrevoMessageVersion[];
-}
-
-export interface BrevoEmailResponse {
-  messageId?: string;
-  code?: string;
-  message?: string;
 }
 
 export interface BrevoBatchResponse {
@@ -93,8 +81,6 @@ const REFUSED_CERTIFICATE = new Set([
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
-
-type HttpMethod = "get" | "post" | "put" | "delete";
 
 let config: EmailClientConfig | undefined;
 
@@ -126,7 +112,7 @@ function isText(value: unknown): value is string {
   return typeof value === "string";
 }
 
-function isEmailResponse(body: unknown): body is BrevoEmailResponse {
+function isBrevoResponse(body: unknown): body is BrevoBatchResponse {
   if (typeof body !== "object" || body === null) {
     return false;
   }
@@ -134,18 +120,9 @@ function isEmailResponse(body: unknown): body is BrevoEmailResponse {
   return (
     (!("messageId" in body) || isText(body.messageId)) &&
     (!("code" in body) || isText(body.code)) &&
-    (!("message" in body) || isText(body.message))
-  );
-}
-
-function isBatchResponse(body: unknown): body is BrevoBatchResponse {
-  if (!isEmailResponse(body)) {
-    return false;
-  }
-
-  return (
-    !("messageIds" in body) ||
-    (Array.isArray(body.messageIds) && body.messageIds.every(isText))
+    (!("message" in body) || isText(body.message)) &&
+    (!("messageIds" in body) ||
+      (Array.isArray(body.messageIds) && body.messageIds.every(isText)))
   );
 }
 
@@ -165,16 +142,13 @@ export function mayHaveSent(error: Error): boolean {
   return axios.isAxiosError(error) && !hasNeverConnected(error);
 }
 
-async function request<T>(
-  method: HttpMethod,
-  path: string,
+export async function sendEmail(
   data: BrevoEmailBody | BrevoBatchBody,
-  accepts: (body: unknown) => body is T,
-): Promise<ApiResponse<T>> {
+): Promise<ApiResponse<BrevoBatchResponse>> {
   const currentConfig = getConfig();
   const response = await axios.request({
-    method,
-    url: `${BASE_URL}${path}`,
+    method: "post",
+    url: `${BASE_URL}/smtp/email`,
     data,
     headers: {
       accept: "application/json",
@@ -186,15 +160,8 @@ async function request<T>(
   });
 
   const body: unknown = response.data;
-  return { status: response.status, data: accepts(body) ? body : undefined };
+  return {
+    status: response.status,
+    data: isBrevoResponse(body) ? body : undefined,
+  };
 }
-
-export const sendEmail = (
-  body: BrevoEmailBody,
-): Promise<ApiResponse<BrevoEmailResponse>> =>
-  request("post", "/smtp/email", body, isEmailResponse);
-
-export const sendBatchEmail = (
-  body: BrevoBatchBody,
-): Promise<ApiResponse<BrevoBatchResponse>> =>
-  request("post", "/smtp/email", body, isBatchResponse);

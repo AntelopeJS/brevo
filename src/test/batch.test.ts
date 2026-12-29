@@ -1,22 +1,10 @@
 import sinon from "sinon";
 import assert from "node:assert";
-import axios, { AxiosHeaders } from "axios";
+import axios from "axios";
 import { SendBatch } from "@antelopejs/interface-email";
 
-import {
-  type BrevoBatchResponse,
-  setConfig,
-} from "../implementations/email/client";
-
-function brevoReply(status: number, data: BrevoBatchResponse) {
-  return {
-    status,
-    data,
-    statusText: "",
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  };
-}
+import { setConfig } from "../implementations/email/client";
+import { brevoReply } from "./support/reply";
 
 function stubBatchRequest() {
   setConfig({ apiKey: "key", defaultSender: { email: "sender@example.com" } });

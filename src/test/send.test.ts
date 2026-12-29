@@ -1,6 +1,6 @@
 import sinon from "sinon";
 import assert from "node:assert";
-import axios, { AxiosHeaders } from "axios";
+import axios from "axios";
 import { Send, SendBatch, SendTemplate } from "@antelopejs/interface-email";
 
 import { construct } from "..";
@@ -9,16 +9,11 @@ import {
   type BrevoBatchResponse,
   setConfig,
 } from "../implementations/email/client";
+import { brevoReply } from "./support/reply";
 
 function stubRequest(data: BrevoBatchResponse = { messageId: "email-1" }) {
   setConfig({ apiKey: "key", defaultSender: { email: "sender@example.com" } });
-  return sinon.stub(axios, "request").resolves({
-    status: 201,
-    data,
-    statusText: "",
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  });
+  return sinon.stub(axios, "request").resolves(brevoReply(201, data));
 }
 
 describe("Send and SendTemplate inputs", () => {
@@ -47,6 +42,36 @@ describe("Send and SendTemplate inputs", () => {
       sender: { email: "sender@example.com" },
       to: [{ email: "a@example.com" }],
       templateId: 42,
+    });
+  });
+
+  it("fails when an inline template drops sender, recipients, attachments, tags or schedule", async () => {
+    const request = stubRequest();
+    await SendTemplate({
+      from: "custom@example.com",
+      to: "a@example.com",
+      cc: "cc@example.com",
+      bcc: "bcc@example.com",
+      replyTo: "reply@example.com",
+      subject: "Welcome {{name}}",
+      template: { content: "<p>Hi {{name}}</p>", type: "html" },
+      variables: { name: "Ada" },
+      attachments: [{ filename: "a.pdf", url: "https://example.com/a.pdf" }],
+      tags: ["welcome"],
+      schedule: { sendAt: new Date("2030-01-01T00:00:00Z") },
+    });
+
+    assert.deepStrictEqual(request.getCall(0).args[0].data, {
+      sender: { email: "custom@example.com" },
+      to: [{ email: "a@example.com" }],
+      cc: [{ email: "cc@example.com" }],
+      bcc: [{ email: "bcc@example.com" }],
+      replyTo: { email: "reply@example.com" },
+      subject: "Welcome {{name}}",
+      htmlContent: "<p>Hi Ada</p>",
+      attachment: [{ name: "a.pdf", url: "https://example.com/a.pdf" }],
+      tags: ["welcome"],
+      scheduledAt: "2030-01-01T00:00:00.000Z",
     });
   });
 });

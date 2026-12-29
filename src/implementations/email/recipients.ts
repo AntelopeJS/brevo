@@ -7,12 +7,7 @@ import {
   getWhitelistPatterns,
 } from "./client";
 
-export interface WhitelistResult {
-  to: EmailAddress[];
-  cc: EmailAddress[] | undefined;
-  bcc: EmailAddress[] | undefined;
-  isEmpty: boolean;
-}
+type Recipients = Pick<EmailParams, "to" | "cc" | "bcc">;
 
 /** Reads `Name <address>`, where a name in quotes may hold any character. */
 const NAMED_ADDRESS =
@@ -39,15 +34,10 @@ function formatAddress(address: EmailAddress): BrevoAddress {
 export function formatAddresses(
   addresses: EmailAddress | EmailAddress[] | undefined,
 ): BrevoAddress[] | undefined {
-  if (!addresses) {
-    return undefined;
-  }
-
-  if (Array.isArray(addresses)) {
-    return addresses.map((address) => formatAddress(address));
-  }
-
-  return [formatAddress(addresses)];
+  const normalized = normalizeAddresses(addresses);
+  return normalized.length > 0
+    ? normalized.map((address) => formatAddress(address))
+    : undefined;
 }
 
 export function formatSingleAddress(
@@ -88,78 +78,39 @@ export function getFirstRecipient(to: EmailAddress | EmailAddress[]): string {
   return firstRecipient ? extractEmail(firstRecipient) : "";
 }
 
-function filterWhitelistedAddresses(
-  addresses: EmailAddress[],
-  patterns: RegExp[],
-): EmailAddress[] {
-  return addresses.filter((address) => {
-    const email = extractEmail(address);
-    const isAllowed = patterns.some((pattern) => pattern.test(email));
+export function applyWhitelist<T extends Recipients>(params: T): T | undefined {
+  const patterns = getWhitelistPatterns();
+  if (patterns.length === 0) {
+    return params;
+  }
 
-    if (!isAllowed) {
-      Logging.Warn(`[brevo/email] Recipient "${email}" filtered by whitelist`);
-    }
+  const keepAllowed = (field: keyof Recipients): EmailAddress[] =>
+    normalizeAddresses(params[field]).filter((address) => {
+      const email = extractEmail(address);
+      const isAllowed = patterns.some((pattern) => pattern.test(email));
 
-    return isAllowed;
-  });
-}
+      if (!isAllowed) {
+        Logging.Warn(
+          `[brevo/email] Recipient "${email}" filtered by whitelist`,
+        );
+      }
 
-function filterOptionalWhitelistedAddresses(
-  addresses: EmailAddress | EmailAddress[] | undefined,
-  patterns: RegExp[],
-): EmailAddress[] | undefined {
-  const normalized = normalizeAddresses(addresses);
-  if (normalized.length === 0) {
+      return isAllowed;
+    });
+
+  const to = keepAllowed("to");
+  if (to.length === 0) {
     return undefined;
   }
 
-  const filtered = filterWhitelistedAddresses(normalized, patterns);
-  return filtered.length > 0 ? filtered : undefined;
-}
-
-export function applyWhitelist(
-  params: Pick<EmailParams, "to" | "cc" | "bcc">,
-): WhitelistResult {
-  const patterns = getWhitelistPatterns();
-  const normalizedTo = normalizeAddresses(params.to);
-
-  if (patterns.length === 0) {
-    const cc = normalizeAddresses(params.cc);
-    const bcc = normalizeAddresses(params.bcc);
-
-    return {
-      to: normalizedTo,
-      cc: cc.length > 0 ? cc : undefined,
-      bcc: bcc.length > 0 ? bcc : undefined,
-      isEmpty: normalizedTo.length === 0,
-    };
-  }
-
-  const to = filterWhitelistedAddresses(normalizedTo, patterns);
-  const cc = filterOptionalWhitelistedAddresses(params.cc, patterns);
-  const bcc = filterOptionalWhitelistedAddresses(params.bcc, patterns);
-
-  return { to, cc, bcc, isEmpty: to.length === 0 };
-}
-
-export function applyFilteredRecipientsToEmailParams(
-  params: EmailParams,
-  filtered: WhitelistResult,
-): EmailParams {
-  const nextParams: EmailParams = { ...params, to: filtered.to };
-
-  delete nextParams.cc;
-  delete nextParams.bcc;
-
-  if (filtered.cc) {
-    nextParams.cc = filtered.cc;
-  }
-
-  if (filtered.bcc) {
-    nextParams.bcc = filtered.bcc;
-  }
-
-  return nextParams;
+  const cc = keepAllowed("cc");
+  const bcc = keepAllowed("bcc");
+  return {
+    ...params,
+    to,
+    cc: cc.length > 0 ? cc : undefined,
+    bcc: bcc.length > 0 ? bcc : undefined,
+  };
 }
 
 export function resolveSender(

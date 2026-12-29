@@ -1,6 +1,6 @@
 import sinon from "sinon";
 import assert from "node:assert";
-import axios, { AxiosError, AxiosHeaders } from "axios";
+import axios, { AxiosError } from "axios";
 import {
   type EmailResponse,
   Send,
@@ -9,6 +9,7 @@ import {
 } from "@antelopejs/interface-email";
 
 import { setConfig } from "../implementations/email/client";
+import { brevoReply } from "./support/reply";
 
 async function sendEveryWay(): Promise<EmailResponse[]> {
   const message = { to: "a@example.com", subject: "A", text: "A" };
@@ -62,13 +63,7 @@ describe("Outcome of a request without a clear answer", () => {
   }
 
   it("fails when a server error is called retryable, because Brevo had the request", async () => {
-    sinon.stub(axios, "request").resolves({
-      status: 502,
-      data: {},
-      statusText: "",
-      headers: {},
-      config: { headers: new AxiosHeaders() },
-    });
+    sinon.stub(axios, "request").resolves(brevoReply(502, {}));
     const results = await sendEveryWay();
 
     assert.deepStrictEqual(

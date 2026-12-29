@@ -5,11 +5,13 @@ import type {
   BatchEmailResponse,
   EmailParams,
   EmailResponse,
+  InlineTemplate,
   ProviderCapabilities,
+  ProviderTemplate,
   TemplateEmailParams,
 } from "@antelopejs/interface-email";
 
-import { type BrevoEmailBody, sendBatchEmail, sendEmail } from "./client";
+import { type BrevoEmailBody, sendEmail } from "./client";
 import {
   PROVIDER_NAME,
   createErrorResponse,
@@ -20,12 +22,7 @@ import {
   createSuccessResponse,
   mapApiResponse,
 } from "./responses";
-import {
-  applyFilteredRecipientsToEmailParams,
-  applyWhitelist,
-  hasRecipient,
-  resolveSender,
-} from "./recipients";
+import { applyWhitelist, hasRecipient, resolveSender } from "./recipients";
 import {
   type PersonalizeVersion,
   buildEmailBody,
@@ -34,13 +31,11 @@ import {
   hasInvalidSchedule,
 } from "./message";
 import {
-  buildInlineTemplateEmailParams,
   buildPersonalization,
   isProviderTemplate,
   parseTemplateId,
 } from "./template";
 import {
-  appendBatchProgress,
   createBatchResponse,
   createInitialBatchState,
   executeBatchChunk,
@@ -68,54 +63,44 @@ async function deliver(
   personalize: PersonalizeVersion | undefined,
 ): Promise<EmailResponse> {
   return mapApiResponse(
-    personalize
-      ? await sendBatchEmail(buildPersonalizedBody(body, personalize))
-      : await sendEmail(body),
+    await sendEmail(
+      personalize ? buildPersonalizedBody(body, personalize) : body,
+    ),
   );
 }
 
 async function sendInlineTemplate(
   params: TemplateEmailParams,
+  template: InlineTemplate,
 ): Promise<EmailResponse> {
-  if (isProviderTemplate(params.template)) {
-    return createErrorResponse(
-      "INVALID_TEMPLATE",
-      "Expected inline template",
-      false,
-    );
-  }
-
   const rendered = renderInlineTemplate(
-    params.template.content,
+    template.content,
     params.variables ?? {},
   );
   return sendMessage(
-    buildInlineTemplateEmailParams(params, params.template, rendered),
+    {
+      ...params,
+      subject: params.subject ?? "",
+      ...(template.type === "html" ? { html: rendered } : { text: rendered }),
+    },
     buildPersonalization(params),
   );
 }
 
 async function sendProviderTemplate(
   params: TemplateEmailParams,
+  template: ProviderTemplate,
 ): Promise<EmailResponse> {
-  if (!isProviderTemplate(params.template)) {
-    return createErrorResponse(
-      "INVALID_TEMPLATE",
-      "Expected provider template",
-      false,
-    );
-  }
-
   const sender = resolveSender(params.from);
   if (!sender) {
     return createMissingSenderResponse();
   }
 
-  const templateId = parseTemplateId(params.template.id);
+  const templateId = parseTemplateId(template.id);
   if (templateId === null) {
     return createErrorResponse(
       "INVALID_TEMPLATE_ID",
-      `Template ID must be a whole decimal number, got: ${params.template.id}`,
+      `Template ID must be a whole decimal number, got: ${template.id}`,
       false,
     );
   }
@@ -129,7 +114,7 @@ async function sendProviderTemplate(
   }
 
   const filtered = applyWhitelist(params);
-  if (filtered.isEmpty) {
+  if (!filtered) {
     Logging.Warn(
       "[brevo/email] All recipients filtered by whitelist, skipping template send",
     );
@@ -137,7 +122,7 @@ async function sendProviderTemplate(
   }
 
   return deliver(
-    buildTemplateBody(params, sender, templateId, filtered),
+    buildTemplateBody(filtered, sender, templateId),
     buildPersonalization(params),
   );
 }
@@ -162,20 +147,14 @@ async function sendMessage(
     }
 
     const filtered = applyWhitelist(params);
-    if (filtered.isEmpty) {
+    if (!filtered) {
       Logging.Warn(
         "[brevo/email] All recipients filtered by whitelist, skipping send",
       );
       return createSuccessResponse();
     }
 
-    return await deliver(
-      buildEmailBody(
-        applyFilteredRecipientsToEmailParams(params, filtered),
-        sender,
-      ),
-      personalize,
-    );
+    return await deliver(buildEmailBody(filtered, sender), personalize);
   } catch (error) {
     return createSendErrorResponse(
       "SEND_FAILED",
@@ -191,27 +170,17 @@ export function Send(params: EmailParams): Promise<EmailResponse> {
 export async function SendBatch(
   params: BatchEmailParams,
 ): Promise<BatchEmailResponse> {
-  const state = createInitialBatchState(params);
+  const { pending, responses } = createInitialBatchState(params);
   const continueOnError = params.continueOnError ?? true;
-  if (!continueOnError && state.failed > 0) {
-    return createBatchResponse(params.messages.length, state);
-  }
 
-  const chunks = splitIntoRequests(state.pending, params.defaults);
-
-  for (const chunk of chunks) {
-    const chunkResult = await executeBatchChunk(
-      chunk,
-      params.defaults,
-      continueOnError,
-    );
-    appendBatchProgress(state, chunkResult);
-    if (chunkResult.shouldStop) {
+  for (const chunk of splitIntoRequests(pending, params.defaults)) {
+    if (!continueOnError && responses.some((response) => !response.success)) {
       break;
     }
+    responses.push(...(await executeBatchChunk(chunk, params.defaults)));
   }
 
-  return createBatchResponse(params.messages.length, state);
+  return createBatchResponse(params.messages.length, responses);
 }
 
 export async function SendTemplate(
@@ -219,10 +188,10 @@ export async function SendTemplate(
 ): Promise<EmailResponse> {
   try {
     if (!isProviderTemplate(params.template)) {
-      return await sendInlineTemplate(params);
+      return await sendInlineTemplate(params, params.template);
     }
 
-    return await sendProviderTemplate(params);
+    return await sendProviderTemplate(params, params.template);
   } catch (error) {
     return createSendErrorResponse(
       "SEND_TEMPLATE_FAILED",
